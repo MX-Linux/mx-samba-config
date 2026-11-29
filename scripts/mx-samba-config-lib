@@ -53,6 +53,31 @@ pass="${pass%$'\r'}"
 addsambauser()
 {
 read_password
+# smbpasswd -a changes the password of an existing account, so add the account
+# only once Samba reports that it does not exist. The lock, which only root can
+# open, keeps two additions from both passing the check.
+umask 077
+exec 9>/run/mx-samba-config.lock && flock 9 || exit 1
+local lookup accounts found list_errors
+if lookup=$(pdbedit -u "$user" 2>&1 >/dev/null); then
+    echo "Samba user $user already exists" >&2
+    exit 3
+fi
+# pdbedit reports a lookup that failed for any reason as not found, so confirm
+# the absence against the account list too
+list_errors=$(mktemp) || exit 1
+trap 'rm -f "$list_errors"' EXIT
+if grep -qx 'Username not found!' <<<"$lookup" && accounts=$(pdbedit --list 2>"$list_errors"); then
+    found=$(awk -F: -v user="$user" 'tolower($1) == tolower(user) { found = 1 } END { print found ? "yes" : "no" }' <<<"$accounts")
+fi
+if [ "$found" = yes ]; then
+    echo "Samba user $user already exists" >&2
+    exit 3
+elif [ "$found" != no ]; then
+    printf 'Could not check whether Samba user %s exists\n%s\n' "$user" "$lookup" >&2
+    cat "$list_errors" >&2
+    exit 1
+fi
 printf '%s\n%s\n' "$pass" "$pass" | smbpasswd -as "$user"
 exit $?
 }

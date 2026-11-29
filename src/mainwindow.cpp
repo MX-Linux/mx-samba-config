@@ -734,11 +734,30 @@ void MainWindow::pushAddUser_clicked()
             QMessageBox::critical(this, tr("Error"), tr("Passwords don't match, please enter again."));
             return;
         }
+        // Adding an existing account would reset its password. The helper
+        // refuses that too; checking here first avoids an authentication prompt.
+        const QString existsMessage
+            = tr("A Samba account for %1 already exists. To change its password, select it and click Password.")
+                  .arg(accountName);
+        QMap<QString, QString> sambaUsers;
+        if (readSambaUsers(&sambaUsers)) {
+            const QStringList names = sambaUsers.keys();
+            if (names.contains(accountName, Qt::CaseInsensitive)) {
+                QMessageBox::warning(this, tr("Warning"), existsMessage);
+                refreshUserList();
+                return;
+            }
+        }
         QStringList args {"addsambauser", accountName};
         QByteArray passwordInput = passText.toUtf8();
         passwordInput.append('\n');
-        if (runSambaHelper(args, passwordInput) != 0) {
-            QMessageBox::critical(this, tr("Error"), tr("Could not add user."));
+        const int result = runSambaHelper(args, passwordInput);
+        if (result == 3) {
+            QMessageBox::warning(this, tr("Warning"), existsMessage);
+        } else if (result != 0) {
+            const QString details = QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
+            QMessageBox::critical(this, tr("Error"),
+                                  tr("Could not add user.") + (details.isEmpty() ? QString() : "\n\n" + details));
             return;
         }
     }

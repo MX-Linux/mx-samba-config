@@ -73,6 +73,7 @@ private:
     QProcess proc;
     bool commandRunning = false;
     QSettings settings;
+    const QString smbUnit = sambaUnit(); // systemd unit of the Samba file server
     QStringList listUsers();
     bool readSambaUsers(QMap<QString, QString> *users);
     int runSambaHelper(const QStringList &args = {}, const QByteArray &input = {});
@@ -83,6 +84,7 @@ private:
     void checkHomesShare();
     void checkSambashareGroup();
     void checksamba();
+    static QString sambaUnit();
     void disablesamba();
     void enablesamba();
     void refreshShareList();

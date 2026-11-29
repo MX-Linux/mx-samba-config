@@ -2,22 +2,41 @@
 
 # Root level functions requiring password for mx-samba-config
 
+# A unit file, not a mask (a link to /dev/null)
+unit_exists()
+{
+local dir
+for dir in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do
+    [ -f "$dir/$1" ] && return 0
+done
+return 1
+}
+
+# Debian names the Samba services smbd and nmbd, Arch names them smb and nmb.
+# The GUI picks its status unit by the same rule.
+smb=smbd
+nmb=nmbd
+if [ ! -f /etc/init.d/smbd ] && ! unit_exists smbd.service && unit_exists smb.service; then
+    smb=smb
+    nmb=nmb
+fi
+
 # Disable/enable on both systemd and sysV
 # Need to run both update-rc.d and systemctl on MX because we have two init systems
 enablesamba()
 {
 if [ -x /usr/sbin/update-rc.d ]; then
     # defaults installs links when missing; enable turns disabled ones back on
-    update-rc.d smbd defaults
-    update-rc.d nmbd defaults
-    update-rc.d smbd enable
-    update-rc.d nmbd enable
+    update-rc.d "$smb" defaults
+    update-rc.d "$nmb" defaults
+    update-rc.d "$smb" enable
+    update-rc.d "$nmb" enable
 fi
 if [ -x /usr/bin/systemctl ]; then
-    systemctl unmask smbd
-    systemctl unmask nmbd
-    systemctl enable smbd
-    systemctl enable nmbd
+    systemctl unmask "$smb"
+    systemctl unmask "$nmb"
+    systemctl enable "$smb"
+    systemctl enable "$nmb"
 fi
 }
 
@@ -26,16 +45,16 @@ disablesamba()
 if [ -x /usr/sbin/update-rc.d ]; then
     # Keep disabled (K) links instead of removing them, so a package
     # upgrade running "update-rc.d ... defaults" does not re-enable Samba
-    update-rc.d smbd defaults
-    update-rc.d nmbd defaults
-    update-rc.d smbd disable
-    update-rc.d nmbd disable
+    update-rc.d "$smb" defaults
+    update-rc.d "$nmb" defaults
+    update-rc.d "$smb" disable
+    update-rc.d "$nmb" disable
 fi
 if [ -x /usr/bin/systemctl ]; then
-    systemctl disable smbd
-    systemctl disable nmbd
-    systemctl mask smbd
-    systemctl mask nmbd
+    systemctl disable "$smb"
+    systemctl disable "$nmb"
+    systemctl mask "$smb"
+    systemctl mask "$nmb"
 fi
 }
 
@@ -109,22 +128,22 @@ exit $?
 startsamba()
 {
 if [ -x /usr/bin/systemctl ]; then
-    MASKED=$(systemctl is-enabled smbd)
-    systemctl unmask smbd
-    systemctl unmask nmbd
+    MASKED=$(systemctl is-enabled "$smb")
+    systemctl unmask "$smb"
+    systemctl unmask "$nmb"
 fi
 
 if [ -x /usr/sbin/service ]; then
-    service smbd start
-    service nmbd start
+    service "$smb" start
+    service "$nmb" start
 elif [ -x /usr/bin/systemctl ]; then
-    systemctl start smbd
-    systemctl start nmbd
+    systemctl start "$smb"
+    systemctl start "$nmb"
 fi
 
 if [[ -x /usr/bin/systemctl && $MASKED == "masked" ]]; then
-    systemctl mask smbd
-    systemctl mask nmbd
+    systemctl mask "$smb"
+    systemctl mask "$nmb"
 fi
 
 exit $?
@@ -133,11 +152,11 @@ exit $?
 stopsamba()
 {
 if [ -x /usr/sbin/service ]; then
-    service smbd stop
-    service nmbd stop
+    service "$smb" stop
+    service "$nmb" stop
 elif [ -x /usr/bin/systemctl ]; then
-    systemctl stop smbd
-    systemctl stop nmbd
+    systemctl stop "$smb"
+    systemctl stop "$nmb"
 fi
 
 exit $?

@@ -421,6 +421,25 @@ void MainWindow::checkSambashareGroup()
     }
 }
 
+// Debian names the Samba services smbd and nmbd, Arch names them smb and nmb.
+// The helper picks the units it controls by the same rule.
+QString MainWindow::sambaUnit()
+{
+    // A unit file, not a mask (a link to /dev/null)
+    const auto unitExists = [](const QString &unit) {
+        for (const char *dir : {"/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system"}) {
+            if (QFileInfo(QString::fromLatin1(dir) + '/' + unit).isFile()) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (!QFileInfo("/etc/init.d/smbd").isFile() && !unitExists("smbd.service") && unitExists("smb.service")) {
+        return QStringLiteral("smb");
+    }
+    return QStringLiteral("smbd");
+}
+
 void MainWindow::checksamba()
 {
     const QString sambaPath = "/usr/sbin/smbd";
@@ -445,7 +464,7 @@ void MainWindow::checksamba()
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert("LANG", "C");
         isEnabled.setProcessEnvironment(env);
-        isEnabled.start("systemctl", {"is-enabled", "smbd"});
+        isEnabled.start("systemctl", {"is-enabled", smbUnit});
         isEnabled.waitForFinished();
         if (QString::fromLocal8Bit(isEnabled.readAllStandardOutput()).trimmed() == "enabled") {
             enabled = true;
@@ -454,7 +473,7 @@ void MainWindow::checksamba()
         // Disabled services keep K links, so look for an S link in the
         // multi-user runlevels
         for (const QString runlevel : {"2", "3", "4", "5"}) {
-            if (!QDir("/etc/rc" + runlevel + ".d").entryList({"S??smbd"}, QDir::Files | QDir::System).isEmpty()) {
+            if (!QDir("/etc/rc" + runlevel + ".d").entryList({"S??" + smbUnit}, QDir::Files | QDir::System).isEmpty()) {
                 enabled = true;
                 break;
             }

@@ -99,7 +99,13 @@ QStringList EditShare::permissions() const
         }
     }
 
-    QStringList result;
+    // Samba evaluates ACL entries in order, and an allow entry that already
+    // granted access (e.g. Everyone:F) cannot be taken back by a later deny.
+    // Place new or changed denials first so they take effect, keep the
+    // existing rules in their original order, and append new grants.
+    QStringList denials;
+    QStringList existing;
+    QStringList grants;
     for (const QString &name : order) {
         auto *groupBox = ui->frameUsers->findChild<QGroupBox *>(name, Qt::FindDirectChildrenOnly);
         if (!groupBox || name.isEmpty() || !groupBox->isEnabled()) {
@@ -117,9 +123,17 @@ QStringList EditShare::permissions() const
         }
         const QString principal = groupBox->property("principal").isValid()
                                       ? groupBox->property("principal").toString() : name;
-        result << principal + ':' + permission;
+        const QString entry = principal + ':' + permission;
+        const QVariant original = groupBox->property("originalPermission");
+        if (permission == "d" && original.toString() != "d") {
+            denials << entry;
+        } else if (original.isValid()) {
+            existing << entry;
+        } else {
+            grants << entry;
+        }
     }
-    return result;
+    return denials + existing + grants;
 }
 
 void EditShare::pushChooseDirectory_clicked()

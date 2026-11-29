@@ -790,6 +790,7 @@ void MainWindow::pushEditShare_clicked()
         }
         editshare.permissionOrder << controlName;
         groupBox->setProperty("principal", principal);
+        groupBox->setProperty("originalPermission", permission);
         editshare.addRemoveButton(groupBox);
         if (!knownLocal) {
             groupBox->setTitle(principal);

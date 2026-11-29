@@ -103,11 +103,39 @@ void MainWindow::setConnections()
     connectButton(ui->pushUserPassword, &MainWindow::pushUserPassword_clicked);
 }
 
-void MainWindow::addEditShares(EditShare *editshare)
+void MainWindow::addEditShares(EditShare *editshare, bool newShare)
 {
     editshare->adjustSize();
-    if (editshare->exec() != QDialog::Accepted) {
-        return;
+    for (;;) {
+        if (editshare->exec() != QDialog::Accepted) {
+            return;
+        }
+        const QString name = editshare->ui->textShareName->text();
+        if (!newShare || name.isEmpty()) {
+            break;
+        }
+        // net usershare add replaces a share of the same name, so ask Samba
+        // on each attempt; share names are case-insensitive
+        QList<UserShare> shares;
+        QString error;
+        if (!readUserShares(&shares, &error)) {
+            QMessageBox box(QMessageBox::Critical, tr("Error"),
+                            tr("Could not check whether a share named '%1' already exists, so it was not added.")
+                                .arg(name),
+                            QMessageBox::Ok, this);
+            box.setDetailedText("net usershare info\n\n" + error);
+            box.exec();
+            return;
+        }
+        const bool exists = std::any_of(shares.cbegin(), shares.cend(), [&name](const UserShare &share) {
+            return share.name.compare(name, Qt::CaseInsensitive) == 0;
+        });
+        if (!exists) {
+            break;
+        }
+        QMessageBox::warning(this, tr("Warning"),
+                             tr("A share named '%1' already exists. Choose another name or edit the existing share.")
+                                 .arg(name));
     }
 
     const QString shareName = editshare->ui->textShareName->text();
@@ -940,7 +968,7 @@ void MainWindow::pushEditShare_clicked()
         }
     }
 
-    addEditShares(&editshare);
+    addEditShares(&editshare, false);
 }
 
 void MainWindow::pushAddShare_clicked()
@@ -958,9 +986,6 @@ void MainWindow::pushAddShare_clicked()
 
     EditShare editshare(this);
     editshare.setWindowTitle(tr("Add Share"));
-    for (int i = 0; i < ui->treeWidgetShares->topLevelItemCount(); ++i) {
-        editshare.existingShareNames << ui->treeWidgetShares->topLevelItem(i)->text(0);
-    }
     buildUserList(&editshare);
-    addEditShares(&editshare);
+    addEditShares(&editshare, true);
 }

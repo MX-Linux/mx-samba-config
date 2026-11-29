@@ -47,7 +47,7 @@ public:
 public slots:
 
 private slots:
-    void addEditShares(EditShare *);
+    void addEditShares(EditShare *editshare, bool newShare);
     void pushAbout_clicked();
     void pushAddShare_clicked();
     void pushAddUser_clicked();

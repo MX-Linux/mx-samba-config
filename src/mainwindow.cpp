@@ -43,6 +43,14 @@
 #include <QTextStream>
 #include <QTimer>
 
+#include <cerrno>
+#include <cstring>
+#include <grp.h>
+#include <pwd.h>
+#include <unistd.h>
+
+#include <vector>
+
 #include "about.h"
 #include "ui_editshare.h"
 
@@ -407,17 +415,108 @@ QString MainWindow::netbiosName()
     return QSysInfo::machineHostName().section('.', 0, 0).left(15).toUpper();
 }
 
+// Creating usershares requires the sambashare group. A session keeps the
+// groups it started with, so tell apart an account that is not a member, which
+// an administrator must add, from one added after this session started, and
+// give no advice when a lookup fails.
 void MainWindow::checkSambashareGroup()
 {
-    QProcess groups;
-    groups.start("groups", {});
-    groups.waitForFinished();
-    const auto groupList = QString::fromLocal8Bit(groups.readAllStandardOutput()).split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
-    if (!groupList.contains("sambashare")) {
-        QMessageBox::critical(this, tr("Error"),
-                              tr("Your user doesn't belong to 'sambashare' group  "
-                                 "if you just installed the app you might need to restart the system first."));
+    const auto fail = [this](const QString &text) {
+        QMessageBox::critical(this, tr("Error"), text);
         exit(EXIT_FAILURE);
+    };
+    // error is 0 when the call gives no specific reason
+    const auto lookupFailed = [&fail](const QString &step, int error) {
+        fail(tr("Could not check whether your account belongs to the 'sambashare' group, which is needed to "
+                "share folders.")
+             + "\n\n" + step + (error != 0 ? ": " + QString::fromLocal8Bit(strerror(error)) : QString()));
+    };
+    // Quoted for a shell, as one argument
+    const auto shellQuote = [](const QString &text) { return '\'' + QString(text).replace('\'', "'\\''") + '\''; };
+
+    // The reentrant lookups tell a missing entry apart from a failed lookup
+    std::vector<char> buffer(4096);
+    group groupEntry {};
+    group *shareGroup = nullptr;
+    int error = 0;
+    while ((error = getgrnam_r("sambashare", &groupEntry, buffer.data(), buffer.size(), &shareGroup)) == ERANGE) {
+        buffer.resize(buffer.size() * 2);
+    }
+    if (error != 0) {
+        lookupFailed("getgrnam_r", error);
+        return;
+    }
+    const bool groupExists = shareGroup != nullptr;
+    const gid_t shareGid = groupExists ? shareGroup->gr_gid : 0;
+
+    if (groupExists) {
+        const int sessionCount = getgroups(0, nullptr);
+        std::vector<gid_t> sessionGroups(std::max(sessionCount, 0));
+        if (sessionCount < 0 || (sessionCount > 0 && getgroups(sessionCount, sessionGroups.data()) < 0)) {
+            lookupFailed("getgroups", errno);
+            return;
+        }
+        if (getegid() == shareGid || std::ranges::find(sessionGroups, shareGid) != sessionGroups.end()) {
+            return;
+        }
+    }
+
+    // The account is needed only for the advice from here on
+    passwd accountEntry {};
+    passwd *account = nullptr;
+    while ((error = getpwuid_r(getuid(), &accountEntry, buffer.data(), buffer.size(), &account)) == ERANGE) {
+        buffer.resize(buffer.size() * 2);
+    }
+    const bool accountFound = error == 0 && account;
+    const QByteArray userName = accountFound ? QByteArray(account->pw_name) : QByteArray();
+    const gid_t primaryGid = accountFound ? account->pw_gid : 0;
+
+    if (!groupExists) {
+        QString usersharePath;
+        if (run("testparm", {"-s", "--parameter-name=usershare path"}) == 0) {
+            usersharePath = QString::fromLocal8Bit(proc.readAllStandardOutput()).trimmed();
+        }
+        const QString name = accountFound ? shellQuote(QString::fromLocal8Bit(userName)) : tr("<user name>");
+        QString text = tr("The 'sambashare' group, which is needed to share folders, does not exist.") + ' ';
+        if (usersharePath.isEmpty()) {
+            // Without the configured path, describe the setup instead of naming a directory
+            text += tr("An administrator must create it, make it the group of the directory set by 'usershare path' "
+                       "in /etc/samba/smb.conf (owned by root, mode 1770), and add your account to it, for example "
+                       "with:")
+                    + "\n\nsudo groupadd --system sambashare\nsudo usermod -aG sambashare -- " + name;
+        } else {
+            text += tr("An administrator must create it, set up the usershare directory, and add your account to it, "
+                       "for example with:")
+                    + "\n\nsudo groupadd --system sambashare\nsudo install -d -o root -g sambashare -m 1770 -- "
+                    + shellQuote(usersharePath) + "\nsudo usermod -aG sambashare -- " + name;
+        }
+        fail(text + "\n\n" + tr("Then log out and log back in, and start MX Samba Config again."));
+        return;
+    }
+
+    if (!accountFound) {
+        lookupFailed("getpwuid_r", error);
+        return;
+    }
+    int count = 64;
+    std::vector<gid_t> accountGroups(count);
+    if (getgrouplist(userName.constData(), primaryGid, accountGroups.data(), &count) < 0) {
+        accountGroups.resize(count);
+        if (getgrouplist(userName.constData(), primaryGid, accountGroups.data(), &count) < 0) {
+            lookupFailed("getgrouplist", 0);
+            return;
+        }
+    }
+    accountGroups.resize(count);
+
+    if (std::ranges::find(accountGroups, shareGid) != accountGroups.end()) {
+        fail(tr("Your account was added to the 'sambashare' group after this session started. "
+                "Log out and log back in, then start MX Samba Config again."));
+    } else {
+        fail(tr("Your account is not a member of the 'sambashare' group, which is needed to share folders. "
+                "An administrator must add it, for example with:")
+             + "\n\nsudo usermod -aG sambashare -- " + shellQuote(QString::fromLocal8Bit(userName)) + "\n\n"
+             + tr("Then log out and log back in, and start MX Samba Config again."));
     }
 }
 

@@ -397,6 +397,11 @@ int MainWindow::run(const QString &cmd, const QStringList &args, const QByteArra
 // that user. It is not a usershare, so it never shows in the share list.
 void MainWindow::checkHomesShare()
 {
+    // A section with "available = no", set there or in [global], exports nothing
+    if (run("testparm", {"-s", "--section-name=homes", "--parameter-name=available"}) != 0
+        || QString::fromLocal8Bit(proc.readAllStandardOutput()).trimmed().compare("Yes", Qt::CaseInsensitive) != 0) {
+        return;
+    }
     if (run("testparm", {"-s", "--section-name=homes", "--parameter-name=read only"}) != 0) {
         return;
     }

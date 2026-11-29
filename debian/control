@@ -9,7 +9,8 @@ Homepage: https://github.com/MX-Linux/mx-samba-config
 
 Package: mx-samba-config
 Architecture: any
-Depends: samba,
+Depends: pkexec | policykit-1,
+         samba,
          ${misc:Depends},
          ${shlibs:Depends}
 Description: Samba configuration tool for MX Linux

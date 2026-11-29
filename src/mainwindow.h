@@ -87,6 +87,7 @@ private:
     static QString sambaUnit();
     void disablesamba();
     void enablesamba();
+    bool runServiceAction(const QString &action, const QString &failureMessage);
     void refreshShareList();
     void refreshUserList();
     void startsamba();

@@ -21,41 +21,65 @@ if [ ! -f /etc/init.d/smbd ] && ! unit_exists smbd.service && unit_exists smb.se
     nmb=nmb
 fi
 
+# Run a step of a service action, remembering any failure so the action
+# reports it after attempting the remaining steps
+failed=0
+try()
+{
+local status=0
+"$@" || status=$?
+if [ "$status" -ne 0 ]; then
+    echo "Failed with status $status: $*" >&2
+    failed=1
+fi
+}
+
+# Some steps depend on the init system; fail when none can do the action
+no_service_manager()
+{
+echo "No service manager found to $1 Samba" >&2
+exit 1
+}
+
 # Disable/enable on both systemd and sysV
 # Need to run both update-rc.d and systemctl on MX because we have two init systems
 enablesamba()
 {
+[ -x /usr/sbin/update-rc.d ] || [ -x /usr/bin/systemctl ] || no_service_manager enable
 if [ -x /usr/sbin/update-rc.d ]; then
     # defaults installs links when missing; enable turns disabled ones back on
-    update-rc.d "$smb" defaults
-    update-rc.d "$nmb" defaults
-    update-rc.d "$smb" enable
-    update-rc.d "$nmb" enable
+    try update-rc.d "$smb" defaults
+    try update-rc.d "$nmb" defaults
+    try update-rc.d "$smb" enable
+    try update-rc.d "$nmb" enable
 fi
 if [ -x /usr/bin/systemctl ]; then
-    systemctl unmask "$smb"
-    systemctl unmask "$nmb"
-    systemctl enable "$smb"
-    systemctl enable "$nmb"
+    try systemctl unmask "$smb"
+    try systemctl unmask "$nmb"
+    try systemctl enable "$smb"
+    try systemctl enable "$nmb"
 fi
+exit "$failed"
 }
 
 disablesamba()
 {
+[ -x /usr/sbin/update-rc.d ] || [ -x /usr/bin/systemctl ] || no_service_manager disable
 if [ -x /usr/sbin/update-rc.d ]; then
     # Keep disabled (K) links instead of removing them, so a package
     # upgrade running "update-rc.d ... defaults" does not re-enable Samba
-    update-rc.d "$smb" defaults
-    update-rc.d "$nmb" defaults
-    update-rc.d "$smb" disable
-    update-rc.d "$nmb" disable
+    try update-rc.d "$smb" defaults
+    try update-rc.d "$nmb" defaults
+    try update-rc.d "$smb" disable
+    try update-rc.d "$nmb" disable
 fi
 if [ -x /usr/bin/systemctl ]; then
-    systemctl disable "$smb"
-    systemctl disable "$nmb"
-    systemctl mask "$smb"
-    systemctl mask "$nmb"
+    try systemctl disable "$smb"
+    try systemctl disable "$nmb"
+    try systemctl mask "$smb"
+    try systemctl mask "$nmb"
 fi
+exit "$failed"
 }
 
 # Passwords come only from standard input, never from arguments, which
@@ -131,35 +155,49 @@ startsamba()
 # masked one for the start and mask it again afterwards, even if the start
 # fails, keeping each unit's own setting
 declare -gA persistent_mask=() runtime_mask=()
-local unit state status=0
+local unit state
+[ -x /usr/sbin/service ] || [ -x /usr/bin/systemctl ] || no_service_manager start
 if [ -x /usr/bin/systemctl ]; then
     trap restore_masks EXIT
-    trap 'exit 1' HUP INT TERM
+    trap 'failed=1; exit 1' HUP INT TERM
     for unit in "$smb" "$nmb"; do
         # A persistent mask hides a runtime one, so check again after removing it
-        state=$(systemctl is-enabled "$unit" 2>/dev/null)
+        read_unit_state "$unit"
         if [ "$state" = masked ]; then
             persistent_mask[$unit]=1
-            systemctl unmask "$unit"
-            state=$(systemctl is-enabled "$unit" 2>/dev/null)
+            try systemctl unmask "$unit"
+            read_unit_state "$unit"
         fi
         if [ "$state" = masked-runtime ]; then
             runtime_mask[$unit]=1
-            systemctl unmask --runtime "$unit"
+            try systemctl unmask --runtime "$unit"
         fi
     done
 fi
 
 if [ -x /usr/sbin/service ]; then
-    service "$smb" start
-    service "$nmb" start
+    try service "$smb" start
+    try service "$nmb" start
 elif [ -x /usr/bin/systemctl ]; then
-    systemctl start "$smb"
-    systemctl start "$nmb"
+    try systemctl start "$smb"
+    try systemctl start "$nmb"
 fi
-status=$?
 
-exit "$status"
+exit "$failed"
+}
+
+# Sets state to the unit file state, in the caller's scope. is-enabled exits
+# nonzero for states such as disabled and masked, so judge the lookup by the
+# state it prints: none, not-found and bad mean it failed.
+read_unit_state()
+{
+state=$(systemctl is-enabled "$1")
+case $state in
+    ''|not-found|bad)
+        echo "Could not read the state of $1${state:+ ($state)}" >&2
+        failed=1
+        ;;
+esac
 }
 
 restore_masks()
@@ -168,24 +206,27 @@ local unit
 # Finish restoring every unit even if another signal arrives
 trap '' HUP INT TERM
 for unit in "${!runtime_mask[@]}"; do
-    systemctl mask --runtime "$unit"
+    try systemctl mask --runtime "$unit"
 done
 for unit in "${!persistent_mask[@]}"; do
-    systemctl mask "$unit"
+    try systemctl mask "$unit"
 done
+# Report a failure to restore a mask too
+exit "$failed"
 }
 
 stopsamba()
 {
+[ -x /usr/sbin/service ] || [ -x /usr/bin/systemctl ] || no_service_manager stop
 if [ -x /usr/sbin/service ]; then
-    service "$smb" stop
-    service "$nmb" stop
+    try service "$smb" stop
+    try service "$nmb" stop
 elif [ -x /usr/bin/systemctl ]; then
-    systemctl stop "$smb"
-    systemctl stop "$nmb"
+    try systemctl stop "$smb"
+    try systemctl stop "$nmb"
 fi
 
-exit $?
+exit "$failed"
 }
 
 main()

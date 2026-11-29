@@ -483,24 +483,41 @@ void MainWindow::checksamba()
     updateUI(isRunning, enabled);
 }
 
+// Runs a privileged service action and shows its error, if any
+bool MainWindow::runServiceAction(const QString &action, const QString &failureMessage)
+{
+    const int result = runSambaHelper({action});
+    // pkexec exits with 126 when the user dismisses the authentication dialog
+    if (result == 0 || result == 126) {
+        return result == 0;
+    }
+    QMessageBox box(QMessageBox::Critical, tr("Error"), failureMessage, QMessageBox::Ok, this);
+    const QString details = QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
+    if (!details.isEmpty()) {
+        box.setDetailedText(details);
+    }
+    box.exec();
+    return false;
+}
+
 void MainWindow::disablesamba()
 {
-    runSambaHelper({"disablesamba"});
+    runServiceAction("disablesamba", tr("Could not disable automatic Samba startup."));
 }
 
 void MainWindow::enablesamba()
 {
-    runSambaHelper({"enablesamba"});
+    runServiceAction("enablesamba", tr("Could not enable automatic Samba startup."));
 }
 
 void MainWindow::startsamba()
 {
-    runSambaHelper({"startsamba"});
+    runServiceAction("startsamba", tr("Could not start Samba."));
 }
 
 void MainWindow::stopsamba()
 {
-    runSambaHelper({"stopsamba"});
+    runServiceAction("stopsamba", tr("Could not stop Samba."));
 }
 
 void MainWindow::pushEnableDisableSamba_clicked()

@@ -113,6 +113,13 @@ void MainWindow::setConnections()
 
 void MainWindow::addEditShares(EditShare *editshare, bool newShare)
 {
+    // Show the access rows at full width when the screen allows it; a row too
+    // wide for the screen, such as a long domain principal, scrolls instead
+    auto *scrollUsers = editshare->ui->scrollUsers;
+    const int rowsWidth = editshare->ui->frameUsers->minimumSizeHint().width()
+                          + scrollUsers->verticalScrollBar()->sizeHint().width();
+    const int maxWidth = editshare->screen()->availableGeometry().width() * 3 / 4;
+    scrollUsers->setMinimumWidth(std::min(rowsWidth, maxWidth));
     editshare->adjustSize();
     for (;;) {
         if (editshare->exec() != QDialog::Accepted) {

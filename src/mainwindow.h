@@ -22,6 +22,7 @@
  **********************************************************************/
 #pragma once
 
+#include <QMap>
 #include <QMessageBox>
 #include <QProcess>
 #include <QSettings>
@@ -59,15 +60,26 @@ private slots:
     void pushUserPassword_clicked();
 
 private:
+    struct UserShare {
+        QString name;
+        QString path;
+        QString comment;
+        QString acl;
+        QString guestOk;
+        bool operator==(const UserShare &) const = default;
+    };
+
     Ui::MainWindow *ui;
     QProcess proc;
     bool commandRunning = false;
     QSettings settings;
     QStringList listUsers();
+    bool readSambaUsers(QMap<QString, QString> *users);
     int runSambaHelper(const QStringList &args = {}, const QByteArray &input = {});
     int run(const QString &, const QStringList &, const QByteArray &input = {});
     void buildUserList(EditShare *);
     QString netbiosName();
+    bool readUserShares(QList<UserShare> *shares, QString *error);
     void checkHomesShare();
     void checkSambashareGroup();
     void checksamba();

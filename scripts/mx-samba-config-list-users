@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#list users for mx-samba-config
+# List Samba users for mx-samba-config as "name:SID", one per line
 
-/usr/bin/pdbedit --list
-
+set -o pipefail
+/usr/bin/pdbedit --list --verbose | awk -F ': *' '/^Unix username:/ { user = $2 } /^User SID:/ { print user ":" $2 }'

@@ -59,6 +59,14 @@ exit $?
 
 removesambauser()
 {
+# Delete the account only if it is still the one that was selected, which
+# the caller identifies by its SID
+local sid
+sid=$(pdbedit -v -u "$user" 2>/dev/null | sed -n 's/^User SID:[[:space:]]*//p')
+if [[ -z $sid || $sid != "$expected_sid" ]]; then
+    echo "Samba user $user is no longer the account that was selected" >&2
+    exit 1
+fi
 pdbedit --delete "$user"
 exit $?
 }
@@ -128,6 +136,7 @@ case $1 in
                    addsambauser
                    ;;
     removesambauser)  user="$2"
+                      expected_sid="$3"
                       removesambauser
                    ;;
     changesambapasswd)  if [ -n "$3" ]; then

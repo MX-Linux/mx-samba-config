@@ -150,25 +150,31 @@ void MainWindow::addEditShares(EditShare *editshare)
     refreshShareList();
 }
 
+// Reads the Samba accounts and their SIDs
+bool MainWindow::readSambaUsers(QMap<QString, QString> *users)
+{
+    users->clear();
+    if (runSambaHelper() != 0) {
+        return false;
+    }
+    const QStringList output = QString::fromLocal8Bit(proc.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+    for (const QString &line : output) {
+        const QString name = line.section(':', 0, 0).trimmed();
+        if (!name.isEmpty()) {
+            users->insert(name, line.section(':', 1).trimmed());
+        }
+    }
+    return true;
+}
+
 QStringList MainWindow::listUsers()
 {
-    if (runSambaHelper() != 0) {
+    QMap<QString, QString> users;
+    if (!readSambaUsers(&users)) {
         QMessageBox::critical(this, tr("Error"), tr("Error listing users"));
         return {};
     }
-
-    const QStringList output = QString(proc.readAllStandardOutput().trimmed()).split('\n', Qt::SkipEmptyParts);
-    if (output.isEmpty()) {
-        return {};
-    }
-
-    QStringList userList;
-    userList.reserve(output.size());
-    for (const QString &item : output) {
-        userList << item.section(':', 0, 0);
-    }
-    userList.sort();
-    return userList;
+    return users.keys();
 }
 
 void MainWindow::buildUserList(EditShare *editshare)
@@ -191,54 +197,70 @@ void MainWindow::buildUserList(EditShare *editshare)
     layout->addItem(new QSpacerItem(0, 10, QSizePolicy::Ignored, QSizePolicy::Expanding));
 }
 
+// Reads the current usershare definitions from Samba. On failure, shares
+// still holds whatever could be read.
+bool MainWindow::readUserShares(QList<UserShare> *shares, QString *error)
+{
+    shares->clear();
+    const int result = run("net", {"usershare", "info"});
+    const QString output = proc.readAllStandardOutput().trimmed();
+    const QString errors = QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
+
+    if (result != -1 && !output.isEmpty()) {
+        for (const QString &block : output.split("\n\n")) {
+            QStringList lines = block.split('\n');
+            if (lines.size() < 5) {
+                continue;
+            }
+            lines.first().remove(QRegularExpression("^\\[")).remove(QRegularExpression("]$"));
+            lines[1].remove(QRegularExpression("^path="));
+            lines[2].remove(QRegularExpression("^comment="));
+            lines[3].remove(QRegularExpression("^usershare_acl=")).remove(QRegularExpression(",$"));
+            lines[4].remove(QRegularExpression("^guest_ok="));
+            shares->append({lines.at(0), lines.at(1), lines.at(2), lines.at(3), lines.at(4)});
+        }
+    }
+
+    if (result != 0) {
+        *error = !errors.isEmpty() ? errors
+               : result == -1     ? proc.errorString()
+                                  : tr("Command exited with status %1.").arg(result);
+        return false;
+    }
+    // The exit status reflects only the last share read, so look for errors
+    // about the others too; a listing missing a share is not complete. Files
+    // skipped for a bad name or type can never be shares, so they do not count.
+    const QStringList errorLines = errors.split('\n');
+    if (std::any_of(errorLines.cbegin(), errorLines.cend(), [](const QString &line) {
+            return line.startsWith("info_fn:") || line.startsWith("get_share_list: can't lstat");
+        })) {
+        *error = errors;
+        return false;
+    }
+    return true;
+}
+
 void MainWindow::refreshShareList()
 {
     ui->treeWidgetShares->clear();
     ui->labelSambaSharesFound->hide();
 
-    const int result = run("net", {"usershare", "info"});
-    if (result != 0) {
-        QString details = QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
-        if (details.isEmpty()) {
-            details = result == -1 ? proc.errorString() : tr("Command exited with status %1.").arg(result);
-        }
+    QList<UserShare> shares;
+    QString details;
+    if (!readUserShares(&shares, &details)) {
         QMessageBox box(QMessageBox::Critical, tr("Error"), tr("Error listing shares"), QMessageBox::Ok, this);
         box.setInformativeText(tr("Could not read Samba usershares. Shares defined in /etc/samba/smb.conf "
                                   "are managed separately and are not listed here."));
         box.setDetailedText("net usershare info\n\n" + details);
         box.exec();
-        return;
-    }
-
-    const QString output = proc.readAllStandardOutput().trimmed();
-    if (output.isEmpty()) {
+    } else if (shares.isEmpty()) {
         ui->labelSambaSharesFound->show();
         return;
     }
 
-    const QStringList listShares = output.split("\n\n");
-    qDebug() << listShares;
-
-    for (const QString &share : listShares) {
-        QStringList shareDetails = share.split('\n');
-        if (shareDetails.size() < 5) {
-            continue;
-        }
-
-        auto removePattern = [](QString &str, const QString &pattern) {
-            if (!str.isEmpty()) {
-                str.remove(QRegularExpression(pattern));
-            }
-        };
-
-        shareDetails.first().remove(QRegularExpression("^\\[")).remove(QRegularExpression("]$"));
-        removePattern(shareDetails[1], "^path=");
-        removePattern(shareDetails[2], "^comment=");
-        removePattern(shareDetails[3], "^usershare_acl=");
-        shareDetails[3].remove(QRegularExpression(",$"));
-        removePattern(shareDetails[4], "^guest_ok=");
-
-        ui->treeWidgetShares->insertTopLevelItem(0, new QTreeWidgetItem(shareDetails));
+    for (const UserShare &share : std::as_const(shares)) {
+        ui->treeWidgetShares->insertTopLevelItem(
+            0, new QTreeWidgetItem({share.name, share.path, share.comment, share.acl, share.guestOk}));
     }
 
     for (int i = 0; i < ui->treeWidgetShares->columnCount(); ++i) {
@@ -485,49 +507,83 @@ void MainWindow::pushRemoveUser_clicked()
     }
     const QString user = selectedItems.first()->text();
 
-    // Find shares whose ACL names this local user, plain or qualified with the
-    // local NetBIOS name. Domain accounts and SIDs may be other accounts.
+    // Find shares whose ACL lists the account by its SID, which Samba shows
+    // when it cannot resolve the name, or, while the account exists, by its
+    // local name, plain or qualified with the local NetBIOS name; domain
+    // accounts and other SIDs may be other accounts. Once it is removed, the
+    // name can only refer to a different account. Plans are built from the live definitions, not the share
+    // list, because another tool may change a share at any time.
     struct ShareUpdate {
-        QTreeWidgetItem *item;
-        QStringList remaining;
+        UserShare share;
+        QStringList others; // The other entries, in order
+        bool deleteShare = false;
+        // The user's own entry reads as a name before removal and as a SID
+        // after it, so compare everything else
+        [[nodiscard]] bool sameChange(const ShareUpdate &other) const
+        {
+            return share.name == other.share.name && share.path == other.share.path
+                   && share.comment == other.share.comment && share.guestOk == other.share.guestOk
+                   && others == other.others && deleteShare == other.deleteShare;
+        }
     };
-    QList<ShareUpdate> updates;
-    QStringList updatedNames;
-    QStringList removedNames;
-    const QString localNetbiosName = netbiosName();
-    for (int i = 0; i < ui->treeWidgetShares->topLevelItemCount(); ++i) {
-        auto *item = ui->treeWidgetShares->topLevelItem(i);
-        QStringList remaining;
-        bool listed = false;
-        for (const QString &entry : item->text(3).split(',', Qt::SkipEmptyParts)) {
-            const QString principal = entry.section(':', 0, 0);
-            const QString qualifier = principal.contains('\\') ? principal.section('\\', 0, -2) : QString();
-            const bool isUser = principal.section('\\', -1).compare(user, Qt::CaseInsensitive) == 0
-                                && (qualifier.isEmpty() || qualifier.compare(localNetbiosName, Qt::CaseInsensitive) == 0);
-            if (isUser) {
-                listed = true;
-            } else {
-                // net usershare add rejects some uppercase letters that info prints
-                remaining << principal + ':' + entry.section(':', 1).toLower();
-            }
-        }
-        if (listed) {
-            // A share left with only Deny entries is as unreachable as one left
-            // with none, and an empty ACL would make net usershare add default
-            // to Everyone:R, so offer to remove both instead
-            const bool grantsAccess = std::any_of(remaining.cbegin(), remaining.cend(),
-                                                  [](const QString &entry) { return !entry.endsWith(":d"); });
-            if (!grantsAccess) {
-                remaining.clear();
-            }
-            updates.append({item, remaining});
-            (remaining.isEmpty() ? removedNames : updatedNames) << item->text(0);
-        }
+    // Identify the account now so the helper removes it only if it is still
+    // the same one when the removal runs
+    QMap<QString, QString> sambaUsers;
+    const QString expectedSid = readSambaUsers(&sambaUsers) ? sambaUsers.value(user) : QString();
+    if (!expectedSid.startsWith("S-1-")) {
+        QMessageBox::critical(this, tr("Error"), tr("Could not read the Samba account for %1.").arg(user));
+        refreshUserList();
+        return;
     }
 
-    bool updateShares = false;
-    if (!updates.isEmpty()) {
-        QString text = tr("%1 is listed on these shares:").arg(user);
+    const QString localNetbiosName = netbiosName();
+    bool accountRemoved = false;
+    const auto planUpdates = [this, &user, &expectedSid, &accountRemoved, &localNetbiosName](QList<ShareUpdate> *updates, QString *error) {
+        QList<UserShare> shares;
+        if (!readUserShares(&shares, error)) {
+            return false;
+        }
+        updates->clear();
+        for (const UserShare &share : std::as_const(shares)) {
+            QStringList others;
+            bool listed = false;
+            for (const QString &entry : share.acl.split(',', Qt::SkipEmptyParts)) {
+                const QString principal = entry.section(':', 0, 0);
+                bool isUser = principal.compare(expectedSid, Qt::CaseInsensitive) == 0;
+                if (!isUser && !accountRemoved) {
+                    const QString qualifier = principal.contains('\\') ? principal.section('\\', 0, -2) : QString();
+                    isUser = principal.section('\\', -1).compare(user, Qt::CaseInsensitive) == 0
+                             && (qualifier.isEmpty() || qualifier.compare(localNetbiosName, Qt::CaseInsensitive) == 0);
+                }
+                if (isUser) {
+                    listed = true;
+                } else {
+                    // net usershare add rejects some uppercase letters that info prints
+                    others << principal + ':' + entry.section(':', 1).toLower();
+                }
+            }
+            if (listed) {
+                // A share left with only Deny entries is as unreachable as one left
+                // with none, and an empty ACL would make net usershare add default
+                // to Everyone:R, so offer to remove both instead
+                const bool grantsAccess = std::any_of(others.cbegin(), others.cend(),
+                                                      [](const QString &entry) { return !entry.endsWith(":d"); });
+                updates->append({share, others, !grantsAccess});
+            }
+        }
+        return true;
+    };
+
+    enum class Choice { Cancel, Update, Keep };
+    const auto confirmUpdates = [this, &user](const QList<ShareUpdate> &updates, bool changed) {
+        QStringList updatedNames;
+        QStringList removedNames;
+        for (const ShareUpdate &update : updates) {
+            (update.deleteShare ? removedNames : updatedNames) << update.share.name;
+        }
+        QString text = changed ? tr("%1 was removed, but the shares changed in the meantime. "
+                                    "%1 is now listed on these shares:").arg(user)
+                               : tr("%1 is listed on these shares:").arg(user);
         if (!updatedNames.isEmpty()) {
             text += "\n\n" + tr("Remove %1's access from: %2").arg(user, updatedNames.join(", "));
         }
@@ -537,39 +593,95 @@ void MainWindow::pushRemoveUser_clicked()
         QMessageBox box(QMessageBox::Question, tr("Remove User"), text, QMessageBox::NoButton, this);
         auto *removeButton = box.addButton(tr("Remove from Shares"), QMessageBox::AcceptRole);
         auto *keepButton = box.addButton(tr("Keep Entries"), QMessageBox::ActionRole);
-        box.addButton(QMessageBox::Cancel);
+        if (!changed) {
+            box.addButton(QMessageBox::Cancel);
+        }
         box.setDefaultButton(removeButton);
         box.exec();
-        if (box.clickedButton() != removeButton && box.clickedButton() != keepButton) {
+        return box.clickedButton() == removeButton ? Choice::Update
+             : box.clickedButton() == keepButton   ? Choice::Keep
+                                                   : Choice::Cancel;
+    };
+
+    QList<ShareUpdate> confirmed;
+    QString error;
+    bool updateShares = false;
+    if (!planUpdates(&confirmed, &error)) {
+        QMessageBox box(QMessageBox::Warning, tr("Remove User"),
+                        tr("Could not check which shares list %1. Remove the user without changing any shares?")
+                            .arg(user),
+                        QMessageBox::Yes | QMessageBox::Cancel, this);
+        box.setDetailedText("net usershare info\n\n" + error);
+        box.setDefaultButton(QMessageBox::Cancel);
+        if (box.exec() != QMessageBox::Yes) {
             return;
         }
-        updateShares = box.clickedButton() == removeButton;
+    } else if (confirmed.isEmpty()) {
+        // Nothing lists the user yet, but a share may start to before the
+        // account is removed, so check again afterwards
+        updateShares = true;
+    } else {
+        const Choice choice = confirmUpdates(confirmed, false);
+        if (choice == Choice::Cancel) {
+            return;
+        }
+        updateShares = choice == Choice::Update;
     }
 
-    if (runSambaHelper({"removesambauser", user}) != 0) {
-        QMessageBox::critical(this, tr("Error"), tr("Cannot delete user: ") + user);
+    if (runSambaHelper({"removesambauser", user, expectedSid}) != 0) {
+        const QString details = QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
+        QMessageBox::critical(this, tr("Error"),
+                              tr("Cannot delete user: ") + user + (details.isEmpty() ? QString() : "\n\n" + details));
         refreshUserList();
         return;
     }
+    accountRemoved = true;
 
-    if (updateShares) {
-        QStringList failed;
-        for (const ShareUpdate &update : updates) {
-            const QString name = update.item->text(0);
-            const int result = update.remaining.isEmpty()
-                ? run("net", {"usershare", "delete", name})
-                : run("net", {"usershare", "add", name, update.item->text(1), update.item->text(2),
-                              update.remaining.join(','), update.item->text(4) == "y" ? "guest_ok=y" : "guest_ok=n"});
-            if (result != 0) {
-                failed << name;
-            }
-        }
-        refreshShareList();
-        if (!failed.isEmpty()) {
+    // Change one share at a time, reading the shares again just before each
+    // change, and ask again about anything that no longer matches what was
+    // confirmed
+    QStringList handled;
+    QStringList failed;
+    while (updateShares) {
+        QList<ShareUpdate> current;
+        if (!planUpdates(&current, &error)) {
             QMessageBox::critical(this, tr("Error"),
-                                  tr("%1 was removed, but these shares could not be updated: %2").arg(user, failed.join(", ")));
+                                  tr("%1 was removed, but the shares could not be checked, so the remaining shares "
+                                     "were not changed. Error message:\n\n%2")
+                                      .arg(user, error));
+            break;
+        }
+        current.removeIf([&handled](const ShareUpdate &update) { return handled.contains(update.share.name); });
+        if (current.isEmpty()) {
+            break;
+        }
+        const auto next = std::find_if(current.cbegin(), current.cend(), [&confirmed](const ShareUpdate &update) {
+            return std::any_of(confirmed.cbegin(), confirmed.cend(),
+                               [&update](const ShareUpdate &approved) { return approved.sameChange(update); });
+        });
+        if (next == current.cend()) {
+            if (confirmUpdates(current, true) != Choice::Update) {
+                break;
+            }
+            confirmed = current;
+            continue;
+        }
+
+        const UserShare &share = next->share;
+        handled << share.name;
+        const int result = next->deleteShare
+            ? run("net", {"usershare", "delete", share.name})
+            : run("net", {"usershare", "add", share.name, share.path, share.comment, next->others.join(','),
+                          share.guestOk == "y" ? "guest_ok=y" : "guest_ok=n"});
+        if (result != 0) {
+            failed << share.name;
         }
     }
+    if (!failed.isEmpty()) {
+        QMessageBox::critical(this, tr("Error"),
+                              tr("%1 was removed, but these shares could not be updated: %2").arg(user, failed.join(", ")));
+    }
+    refreshShareList();
     refreshUserList();
 }
 

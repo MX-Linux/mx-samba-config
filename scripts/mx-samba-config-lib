@@ -127,10 +127,27 @@ exit $?
 # service works for starting and stopping on both sysV and systemd
 startsamba()
 {
+# A masked unit cannot start, and disablesamba masks the units, so unmask each
+# masked one for the start and mask it again afterwards, even if the start
+# fails, keeping each unit's own setting
+declare -gA persistent_mask=() runtime_mask=()
+local unit state status=0
 if [ -x /usr/bin/systemctl ]; then
-    MASKED=$(systemctl is-enabled "$smb")
-    systemctl unmask "$smb"
-    systemctl unmask "$nmb"
+    trap restore_masks EXIT
+    trap 'exit 1' HUP INT TERM
+    for unit in "$smb" "$nmb"; do
+        # A persistent mask hides a runtime one, so check again after removing it
+        state=$(systemctl is-enabled "$unit" 2>/dev/null)
+        if [ "$state" = masked ]; then
+            persistent_mask[$unit]=1
+            systemctl unmask "$unit"
+            state=$(systemctl is-enabled "$unit" 2>/dev/null)
+        fi
+        if [ "$state" = masked-runtime ]; then
+            runtime_mask[$unit]=1
+            systemctl unmask --runtime "$unit"
+        fi
+    done
 fi
 
 if [ -x /usr/sbin/service ]; then
@@ -140,13 +157,22 @@ elif [ -x /usr/bin/systemctl ]; then
     systemctl start "$smb"
     systemctl start "$nmb"
 fi
+status=$?
 
-if [[ -x /usr/bin/systemctl && $MASKED == "masked" ]]; then
-    systemctl mask "$smb"
-    systemctl mask "$nmb"
-fi
+exit "$status"
+}
 
-exit $?
+restore_masks()
+{
+local unit
+# Finish restoring every unit even if another signal arrives
+trap '' HUP INT TERM
+for unit in "${!runtime_mask[@]}"; do
+    systemctl mask --runtime "$unit"
+done
+for unit in "${!persistent_mask[@]}"; do
+    systemctl mask "$unit"
+done
 }
 
 stopsamba()

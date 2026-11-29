@@ -92,12 +92,18 @@
         <translation>Choisir le répertoire à partager</translation>
     </message>
     <message>
-        <location filename="../src/editshare.cpp" line="142"/>
+        <location filename="../src/editshare.cpp" line="145"/>
+        <location filename="../src/editshare.cpp" line="152"/>
         <source>Warning</source>
         <translation>Attention</translation>
     </message>
     <message>
-        <location filename="../src/editshare.cpp" line="142"/>
+        <location filename="../src/editshare.cpp" line="146"/>
+        <source>A share named &apos;%1&apos; already exists. Choose another name or edit the existing share.</source>
+        <translation>Un partage nommé « %1 » existe déjà. Choisissez un autre nom ou modifiez le partage existant.</translation>
+    </message>
+    <message>
+        <location filename="../src/editshare.cpp" line="152"/>
         <source>Select access for at least one user before continuing.</source>
         <translation>Veuillez sélectionner l’accès d’au moins un•e utilisateur•rice avant de continuer.</translation>
     </message>
@@ -218,8 +224,8 @@
     </message>
     <message>
         <location filename="../src/mainwindow.ui" line="253"/>
-        <location filename="../src/mainwindow.cpp" line="358"/>
-        <location filename="../src/mainwindow.cpp" line="405"/>
+        <location filename="../src/mainwindow.cpp" line="374"/>
+        <location filename="../src/mainwindow.cpp" line="426"/>
         <source>E&amp;nable Automatic Samba Startup</source>
         <translation>Ac&amp;tiver le démarrage automatique de Samba</translation>
     </message>
@@ -230,8 +236,8 @@
     </message>
     <message>
         <location filename="../src/mainwindow.ui" line="263"/>
-        <location filename="../src/mainwindow.cpp" line="354"/>
-        <location filename="../src/mainwindow.cpp" line="415"/>
+        <location filename="../src/mainwindow.cpp" line="370"/>
+        <location filename="../src/mainwindow.cpp" line="436"/>
         <source>Star&amp;t Samba</source>
         <translation>Dé&amp;marrer Samba</translation>
     </message>
@@ -242,7 +248,7 @@
     </message>
     <message>
         <location filename="../src/mainwindow.ui" line="322"/>
-        <location filename="../src/mainwindow.cpp" line="355"/>
+        <location filename="../src/mainwindow.cpp" line="371"/>
         <source>Samba is running</source>
         <translation>Samba est en cours d’exécution</translation>
     </message>
@@ -292,55 +298,56 @@
         <translation>Alt+N</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="118"/>
-        <location filename="../src/mainwindow.cpp" line="123"/>
-        <location filename="../src/mainwindow.cpp" line="130"/>
-        <location filename="../src/mainwindow.cpp" line="144"/>
-        <location filename="../src/mainwindow.cpp" line="155"/>
-        <location filename="../src/mainwindow.cpp" line="193"/>
-        <location filename="../src/mainwindow.cpp" line="338"/>
-        <location filename="../src/mainwindow.cpp" line="349"/>
-        <location filename="../src/mainwindow.cpp" line="516"/>
-        <location filename="../src/mainwindow.cpp" line="535"/>
-        <location filename="../src/mainwindow.cpp" line="569"/>
-        <location filename="../src/mainwindow.cpp" line="578"/>
-        <location filename="../src/mainwindow.cpp" line="584"/>
-        <location filename="../src/mainwindow.cpp" line="588"/>
-        <location filename="../src/mainwindow.cpp" line="595"/>
-        <location filename="../src/mainwindow.cpp" line="633"/>
-        <location filename="../src/mainwindow.cpp" line="638"/>
-        <location filename="../src/mainwindow.cpp" line="646"/>
-        <location filename="../src/mainwindow.cpp" line="668"/>
-        <location filename="../src/mainwindow.cpp" line="688"/>
-        <location filename="../src/mainwindow.cpp" line="724"/>
-        <location filename="../src/mainwindow.cpp" line="734"/>
-        <location filename="../src/mainwindow.cpp" line="776"/>
-        <location filename="../src/mainwindow.cpp" line="782"/>
+        <location filename="../src/mainwindow.cpp" line="119"/>
+        <location filename="../src/mainwindow.cpp" line="124"/>
+        <location filename="../src/mainwindow.cpp" line="131"/>
+        <location filename="../src/mainwindow.cpp" line="145"/>
+        <location filename="../src/mainwindow.cpp" line="156"/>
+        <location filename="../src/mainwindow.cpp" line="205"/>
+        <location filename="../src/mainwindow.cpp" line="354"/>
+        <location filename="../src/mainwindow.cpp" line="365"/>
+        <location filename="../src/mainwindow.cpp" line="537"/>
+        <location filename="../src/mainwindow.cpp" line="556"/>
+        <location filename="../src/mainwindow.cpp" line="590"/>
+        <location filename="../src/mainwindow.cpp" line="599"/>
+        <location filename="../src/mainwindow.cpp" line="605"/>
+        <location filename="../src/mainwindow.cpp" line="609"/>
+        <location filename="../src/mainwindow.cpp" line="616"/>
+        <location filename="../src/mainwindow.cpp" line="654"/>
+        <location filename="../src/mainwindow.cpp" line="659"/>
+        <location filename="../src/mainwindow.cpp" line="667"/>
+        <location filename="../src/mainwindow.cpp" line="689"/>
+        <location filename="../src/mainwindow.cpp" line="709"/>
+        <location filename="../src/mainwindow.cpp" line="745"/>
+        <location filename="../src/mainwindow.cpp" line="755"/>
+        <location filename="../src/mainwindow.cpp" line="772"/>
+        <location filename="../src/mainwindow.cpp" line="804"/>
+        <location filename="../src/mainwindow.cpp" line="810"/>
         <source>Error</source>
         <translation>Erreur</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="118"/>
+        <location filename="../src/mainwindow.cpp" line="119"/>
         <source>Error, could not add share. Empty share name</source>
         <translation>Erreur, impossible d’ajouter un partage. Nom de partage vide</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="115"/>
+        <location filename="../src/mainwindow.cpp" line="116"/>
         <source>Yes</source>
         <translation>Oui</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="123"/>
+        <location filename="../src/mainwindow.cpp" line="124"/>
         <source>Path: %1 does not exist.</source>
         <translation>Le chemin: %1 n’existe pas.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="130"/>
+        <location filename="../src/mainwindow.cpp" line="131"/>
         <source>Please set access for at least one user.</source>
         <translation>Veuillez définir l’accès pour au moins un•e utilisateur•rice.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="145"/>
+        <location filename="../src/mainwindow.cpp" line="146"/>
         <source>Could not add share. Error message:
 
 %1</source>
@@ -349,7 +356,7 @@
 %1</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="155"/>
+        <location filename="../src/mainwindow.cpp" line="156"/>
         <source>Error listing users</source>
         <translation>Erreur dans la liste des utilisateurs•rices</translation>
     </message>
@@ -369,273 +376,288 @@
         <translation>Accè&amp;s complet</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="193"/>
+        <location filename="../src/mainwindow.cpp" line="205"/>
         <source>Error listing shares</source>
         <translation>Erreur de listing des partages</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="312"/>
+        <location filename="../src/mainwindow.cpp" line="206"/>
+        <source>Could not read Samba usershares. Shares defined in /etc/samba/smb.conf are managed separately and are not listed here.</source>
+        <translation>Impossible de lire les partages utilisateur•rice Samba. Les partages définis dans /etc/samba/smb.conf sont gérés séparément et ne sont pas listés ici.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="328"/>
         <source>Each Samba user can also open their own home folder, read-only, as \\%1\&lt;user name&gt;.</source>
         <translation>Chaque utilisateur•rice Samba peut également ouvrir son propre dossier personnel, en lecture seule, sous la forme \\%1\&lt;user name&gt;.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="313"/>
+        <location filename="../src/mainwindow.cpp" line="329"/>
         <source>Each Samba user can also open their own home folder, with write access, as \\%1\&lt;user name&gt;.</source>
         <translation>Chaque utilisateur•rice Samba peut également ouvrir son propre dossier personnel, avec accès en écriture, sous la forme \\%1\&lt;user name&gt;.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="315"/>
+        <location filename="../src/mainwindow.cpp" line="331"/>
         <source>This is set by the [homes] section in /etc/samba/smb.conf.</source>
         <translation>Ceci est défini par la section [homes] dans /etc/samba/smb.conf.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="339"/>
+        <location filename="../src/mainwindow.cpp" line="355"/>
         <source>Your user doesn&apos;t belong to &apos;sambashare&apos; group  if you just installed the app you might need to restart the system first.</source>
         <translation>Votre utilisateur•rice n’appartient pas au groupe « sambashare ». Si vous venez d’installer l’application, vous devrez peut-être redémarrer le système.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="349"/>
+        <location filename="../src/mainwindow.cpp" line="365"/>
         <source>Samba is not installed</source>
         <translation>Samba n’est pas installé</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="354"/>
+        <location filename="../src/mainwindow.cpp" line="370"/>
         <source>Sto&amp;p Samba</source>
         <translation>Sto&amp;p Samba</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="355"/>
+        <location filename="../src/mainwindow.cpp" line="371"/>
         <source>Samba is not running</source>
         <translation>Samba est inactif</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="356"/>
+        <location filename="../src/mainwindow.cpp" line="372"/>
         <source>Samba autostart is enabled</source>
         <translation>Le démarrage automatique Samba est activé</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="356"/>
+        <location filename="../src/mainwindow.cpp" line="372"/>
         <source>Samba autostart is disabled</source>
         <translation>Le démarrage automatique Samba est désactivé</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="357"/>
+        <location filename="../src/mainwindow.cpp" line="373"/>
         <source>&amp;Disable Automatic Samba Startup</source>
         <translation>Désacti&amp;ver le démarrage automatique Samba</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="431"/>
+        <location filename="../src/mainwindow.cpp" line="452"/>
         <source>About %1</source>
         <translation>À propos de %1</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="431"/>
+        <location filename="../src/mainwindow.cpp" line="452"/>
         <source>MX Samba Config</source>
         <translation>MX Samba configuration</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="432"/>
+        <location filename="../src/mainwindow.cpp" line="453"/>
         <source>Version: </source>
         <translation>Version: </translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="434"/>
+        <location filename="../src/mainwindow.cpp" line="455"/>
         <source>Program for configuring Samba shares and users.</source>
         <translation>Programme pour la configuration des partages et des utilisateurs•rices Samba.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="436"/>
+        <location filename="../src/mainwindow.cpp" line="457"/>
         <source>Copyright (c) MX Linux</source>
         <translation>Copyright (c) MX Linux</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="437"/>
+        <location filename="../src/mainwindow.cpp" line="458"/>
         <source>%1 License</source>
         <translation>%1 Licence</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="443"/>
+        <location filename="../src/mainwindow.cpp" line="464"/>
         <source>%1 Help</source>
         <translation>%1 Aide</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="496"/>
+        <location filename="../src/mainwindow.cpp" line="517"/>
         <source>%1 is listed on these shares:</source>
         <translation>%1 figure dans ces partages:</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="498"/>
+        <location filename="../src/mainwindow.cpp" line="519"/>
         <source>Remove %1&apos;s access from: %2</source>
         <translation>Supprimer l’accès de %1 depuis: %2</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="501"/>
+        <location filename="../src/mainwindow.cpp" line="522"/>
         <source>Remove these shares, which no one else can access: %1</source>
         <translation>Supprimer ces partages, auxquels personne d’autre ne peut accéder: %1</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="503"/>
+        <location filename="../src/mainwindow.cpp" line="524"/>
         <source>Remove User</source>
         <translation>Supprimer l’utilisateur•rice</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="504"/>
+        <location filename="../src/mainwindow.cpp" line="525"/>
         <source>Remove from Shares</source>
         <translation>Supprimer de Partages</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="505"/>
+        <location filename="../src/mainwindow.cpp" line="526"/>
         <source>Keep Entries</source>
         <translation>Conserver les entrées</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="516"/>
+        <location filename="../src/mainwindow.cpp" line="537"/>
         <source>Cannot delete user: </source>
         <translation>Impossible de supprimer l’utilisateur•rice: </translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="536"/>
+        <location filename="../src/mainwindow.cpp" line="557"/>
         <source>%1 was removed, but these shares could not be updated: %2</source>
         <translation>%1 a été supprimé, mais ces partages n’ont pas pu être mis à jour: %2</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="546"/>
+        <location filename="../src/mainwindow.cpp" line="567"/>
         <source>Enter the username and password:</source>
         <translation>Entrez le nom d’utilisateur•rice et le mot de passe:</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="553"/>
+        <location filename="../src/mainwindow.cpp" line="574"/>
         <source>Username:</source>
         <translation>Nom d’utilisateur•rice:</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="554"/>
-        <location filename="../src/mainwindow.cpp" line="619"/>
+        <location filename="../src/mainwindow.cpp" line="575"/>
+        <location filename="../src/mainwindow.cpp" line="640"/>
         <source>Password:</source>
         <translation>Mot de passe:</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="555"/>
-        <location filename="../src/mainwindow.cpp" line="620"/>
+        <location filename="../src/mainwindow.cpp" line="576"/>
+        <location filename="../src/mainwindow.cpp" line="641"/>
         <source>Confirm password:</source>
         <translation>Confirmer le mot de passe:</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="569"/>
+        <location filename="../src/mainwindow.cpp" line="590"/>
         <source>Empty username, please enter a name.</source>
         <translation>Nom d’utilisateur•rice vide, veuillez entrer un nom.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="579"/>
+        <location filename="../src/mainwindow.cpp" line="600"/>
         <source>Matching linux user not found on system, make sure you enter a valid username.</source>
         <translation>Utilisateur•rice linux non trouvé•e sur le système, veuillez entrer un nom d’utilisateur•rice valide.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="588"/>
-        <location filename="../src/mainwindow.cpp" line="638"/>
+        <location filename="../src/mainwindow.cpp" line="609"/>
+        <location filename="../src/mainwindow.cpp" line="659"/>
         <source>Passwords don&apos;t match, please enter again.</source>
         <translation>Les mots de passe ne correspondent pas, veuillez entrer à nouveau.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="595"/>
+        <location filename="../src/mainwindow.cpp" line="616"/>
         <source>Could not add user.</source>
         <translation>Impossible d’ajouter un•e utilisateur•rice.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="606"/>
-        <location filename="../src/mainwindow.cpp" line="657"/>
-        <location filename="../src/mainwindow.cpp" line="663"/>
-        <location filename="../src/mainwindow.cpp" line="683"/>
+        <location filename="../src/mainwindow.cpp" line="627"/>
+        <location filename="../src/mainwindow.cpp" line="678"/>
+        <location filename="../src/mainwindow.cpp" line="684"/>
+        <location filename="../src/mainwindow.cpp" line="704"/>
         <source>Warning</source>
         <translation>Attention</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="606"/>
+        <location filename="../src/mainwindow.cpp" line="627"/>
         <source>No user selected.</source>
         <translation>Aucun•e utilisateur•rice sélectionné•e.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="613"/>
+        <location filename="../src/mainwindow.cpp" line="634"/>
         <source>Change the password for &apos;%1&apos;</source>
         <translation>Changer le mot de passe de « %1 »</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="584"/>
-        <location filename="../src/mainwindow.cpp" line="633"/>
+        <location filename="../src/mainwindow.cpp" line="605"/>
+        <location filename="../src/mainwindow.cpp" line="654"/>
         <source>Password fields cannot be empty.</source>
         <translation>Les champs du mot de passe ne peuvent pas être vides.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="646"/>
+        <location filename="../src/mainwindow.cpp" line="667"/>
         <source>Could not change password.</source>
         <translation>Impossible de changer le mot de passe.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="657"/>
-        <location filename="../src/mainwindow.cpp" line="683"/>
+        <location filename="../src/mainwindow.cpp" line="678"/>
+        <location filename="../src/mainwindow.cpp" line="704"/>
         <source>No share selected.</source>
         <translation>Aucun partage sélectionné.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="663"/>
+        <location filename="../src/mainwindow.cpp" line="684"/>
         <source>Selected share is empty.</source>
         <translation>Le partage sélectionné est vide.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="668"/>
+        <location filename="../src/mainwindow.cpp" line="689"/>
         <source>Cannot delete share: </source>
         <translation>Impossible de supprimer le partage: </translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="649"/>
-        <location filename="../src/mainwindow.cpp" line="673"/>
+        <location filename="../src/mainwindow.cpp" line="670"/>
+        <location filename="../src/mainwindow.cpp" line="694"/>
         <source>Success</source>
         <translation>Installation réussie</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="649"/>
+        <location filename="../src/mainwindow.cpp" line="203"/>
+        <source>Command exited with status %1.</source>
+        <translation>La commande s’est terminée avec le statut %1.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="670"/>
         <source>Password changed successfully for &apos;%1&apos;.</source>
         <translation>Le mot de passe de « %1 » a été modifié avec succès.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="673"/>
+        <location filename="../src/mainwindow.cpp" line="694"/>
         <source>Share deleted successfully: </source>
         <translation>Le partage a bien été supprimé: </translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="689"/>
-        <location filename="../src/mainwindow.cpp" line="777"/>
+        <location filename="../src/mainwindow.cpp" line="710"/>
+        <location filename="../src/mainwindow.cpp" line="805"/>
         <source>Samba service is not running. Please start Samba before adding or editing shares</source>
         <translation>Le service Samba est inactif. Veuillez démarrer Samba avant d’ajouter ou de modifier des partages</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="694"/>
+        <location filename="../src/mainwindow.cpp" line="715"/>
         <source>Edit Share</source>
         <translation>Modifier Partage</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="700"/>
+        <location filename="../src/mainwindow.cpp" line="721"/>
         <source>Share names cannot be changed when editing an existing share.</source>
         <translation>Les noms de partage ne peuvent pas être modifiés lors de la modification d’un partage existant.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="724"/>
-        <location filename="../src/mainwindow.cpp" line="734"/>
+        <location filename="../src/mainwindow.cpp" line="745"/>
+        <location filename="../src/mainwindow.cpp" line="755"/>
         <source>Error processing permissions: </source>
         <translation>Erreur dans le traitement des autorisations: </translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="766"/>
+        <location filename="../src/mainwindow.cpp" line="773"/>
+        <source>This share has more than one permission rule for %1 and cannot be edited here without changing its access. Use &apos;net usershare&apos; to edit it.</source>
+        <translation>Ce partage possède plus d’une règle d’autorisation pour %1 et ne peut pas être modifié ici sans changer son accès. Utilisez la commande « net usershare » pour le modifier.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="794"/>
         <source>Several existing rules refer to this name; edit them individually.</source>
         <translation>Plusieurs règles existantes font référence à ce nom; modifiez-les individuellement.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="782"/>
+        <location filename="../src/mainwindow.cpp" line="810"/>
         <source>Please add a Samba user before creating a share.</source>
         <translation>Veuillez ajouter un•e utilisateur•rice Samba avant de créer un partage.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="787"/>
+        <location filename="../src/mainwindow.cpp" line="815"/>
         <source>Add Share</source>
         <translation>Ajouter un partage.</translation>
     </message>

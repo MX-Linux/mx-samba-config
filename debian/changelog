@@ -1,3 +1,30 @@
+mx-samba-config (26.11.1) mx; urgency=medium
+
+  * On a new share, denying access to one user takes effect even when
+    Everyone has Full Access
+  * If a share name is taken while Add Share is open, saving prompts for
+    another name and keeps the other settings
+  * Removing a Samba user rechecks each affected share and asks again
+    if it would now delete or change a share differently than you approved
+  * Add User keeps an existing account's password and directs you to the
+    Password button to change it
+  * The account tools now read passwords only from standard input,
+    keeping them out of command-line arguments
+  * The share permissions list scrolls so OK and Cancel stay within reach
+    even with many accounts or long names
+  * When sharing access is missing, the app explains whether to log out
+    and back in or ask an administrator to grant access
+  * Samba's start, stop and autostart controls now work on Arch Linux
+  * Starting Samba manually preserves each service's mask setting
+  * Failed service actions now show which command failed
+  * The home-folder notice stays hidden when home sharing is disabled
+  * Installing the Debian package also installs the authorization tool
+    needed to manage Samba accounts and services
+  * GitHub releases now offer an AppImage for x86-64 systems
+  * Running mx-samba-config --version works without a graphical session
+
+ -- Adrian <adrian@mxlinux.org>  Sun, 29 Nov 2026 13:47:59 -0500
+
 mx-samba-config (26.11) mx; urgency=medium
 
   * When the share list can't be read, the error now explains why and

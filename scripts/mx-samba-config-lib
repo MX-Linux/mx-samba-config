@@ -39,15 +39,17 @@ if [ -x /usr/bin/systemctl ]; then
 fi
 }
 
+# Passwords come only from standard input, never from arguments, which
+# other users can read in the process list
 read_password()
 {
-if [ -n "$pass" ]; then
-    return
-fi
-if ! IFS= read -r pass; then
-    pass=""
-fi
+# read fails on a last line without a newline but still sets pass
+IFS= read -r pass || true
 pass="${pass%$'\r'}"
+if [ -z "$pass" ]; then
+    echo "No password was given on standard input" >&2
+    exit 1
+fi
 }
 
 addsambauser()
@@ -152,24 +154,22 @@ case $1 in
                  ;;
     disablesamba)  disablesamba
                  ;;
-    addsambauser)  if [ -n "$3" ]; then
-                       pass="$2"
-                       user="$3"
-                   else
-                       user="$2"
+    addsambauser)  if [ $# -ne 2 ]; then
+                       echo "Usage: $0 addsambauser USER (password on standard input)" >&2
+                       exit 2
                    fi
+                   user="$2"
                    addsambauser
                    ;;
     removesambauser)  user="$2"
                       expected_sid="$3"
                       removesambauser
                    ;;
-    changesambapasswd)  if [ -n "$3" ]; then
-                            pass="$2"
-                            user="$3"
-                        else
-                            user="$2"
+    changesambapasswd)  if [ $# -ne 2 ]; then
+                            echo "Usage: $0 changesambapasswd USER (password on standard input)" >&2
+                            exit 2
                         fi
+                        user="$2"
                         changesambapasswd
                    ;;
 esac

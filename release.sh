@@ -66,7 +66,18 @@ github_repo() {
 }
 repo=
 if [[ $tag_only == false && -f $aur/PKGBUILD ]]; then
-    info=$(cd "$aur" && makepkg --printsrcinfo)
+    # Validate the AUR checkout before reading its recipe, and read the recipe
+    # from the validated commit so no working-tree file is sourced. The update
+    # is prepared in this copy; only recipe paths go into the commit.
+    aur=$(realpath -- "$aur")
+    [[ $(git -C "$aur" rev-parse --show-toplevel) == "$aur" && $aur != "$root" ]] || die "$aur must be a separate checkout"
+    [[ $(git -C "$aur" branch --show-current) == "$aur_branch" ]] || die "expected $aur_branch in $aur"
+    aur_head=$(git -C "$aur" rev-parse HEAD)
+    stage=$work/recipe
+    mkdir "$stage"
+    git -C "$aur" archive "$aur_head" | tar -x -C "$stage"
+    [[ -f $stage/PKGBUILD ]] || die "no committed PKGBUILD in $aur"
+    info=$(cd "$stage" && makepkg --printsrcinfo)
     while read -r key _ value; do
         [[ $key == source ]] || continue
         if repo=$(github_repo "$value"); then break; fi
@@ -133,19 +144,12 @@ fi
 
 if [[ $tag_only == false ]]; then
     [[ -f $aur/PKGBUILD && -n $repo ]] || die "missing AUR checkout at $aur. Use --tag-only for a tag release"
-    aur=$(realpath -- "$aur")
-    [[ $(git -C "$aur" rev-parse --show-toplevel) == "$aur" && $aur != "$root" ]] || die "$aur must be a separate checkout"
-    [[ $(git -C "$aur" branch --show-current) == "$aur_branch" ]] || die "expected $aur_branch in $aur"
     if [[ $push != 0 ]]; then
         git -C "$aur" fetch --quiet "$aur_remote" "$publish_branch"
         git -C "$aur" merge-base --is-ancestor FETCH_HEAD HEAD || die "AUR checkout is behind or diverged"
     fi
-    stage=$work/recipe
-    mkdir "$stage"
     old_version=$(awk '$1=="pkgver" {print $3; exit}' <<< "$info")
     [[ $(printf '%s\n' "$old_version" "$pkgver" | sort -V | tail -1) == "$pkgver" ]] || die "AUR is already at newer version $old_version"
-    # Prepare the entire update outside the AUR checkout. Only recipe paths go into the commit.
-    git -C "$aur" archive HEAD | tar -x -C "$stage"
     files=(PKGBUILD .SRCINFO)
     if [[ -f arch/PKGBUILD ]]; then
         if ! grep -Fxq "pkgver=$pkgver" arch/PKGBUILD || ! git diff --quiet HEAD -- arch ||
@@ -174,7 +178,10 @@ if [[ $tag_only == false ]]; then
             done
         fi
     fi
-    git -C "$aur" diff --quiet HEAD -- "${files[@]}" || die "AUR recipe files have uncommitted changes"
+    # Compare the index and the working tree separately so staged edits count too.
+    if ! git -C "$aur" diff --quiet -- "${files[@]}" || ! git -C "$aur" diff --cached --quiet -- "${files[@]}"; then
+        die "AUR recipe files have uncommitted changes"
+    fi
     for name in "${files[@]}"; do
         if [[ -e $aur/$name ]] && ! git -C "$aur" ls-files --error-unmatch -- "$name" >/dev/null 2>&1; then die "untracked AUR file would be overwritten: $name"; fi
     done
@@ -262,7 +269,11 @@ install_recipe() (
     local previous name
     local existing=() added=()
     previous=$(git -C "$aur" rev-parse HEAD)
-    git -C "$aur" diff --quiet HEAD -- "${files[@]}" || die "AUR recipe changed during the release"
+    [[ $previous == "$aur_head" && $(git -C "$aur" branch --show-current) == "$aur_branch" ]] ||
+        die "AUR checkout changed branch or commit during the release"
+    if ! git -C "$aur" diff --quiet -- "${files[@]}" || ! git -C "$aur" diff --cached --quiet -- "${files[@]}"; then
+        die "AUR recipe changed during the release"
+    fi
     for name in "${files[@]}"; do
         if git -C "$aur" ls-files --error-unmatch -- "$name" >/dev/null 2>&1; then
             existing+=("$name")

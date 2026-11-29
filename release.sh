@@ -100,7 +100,10 @@ if [[ -z $remote ]]; then
 fi
 git remote get-url "$remote" >/dev/null || die "unknown remote: $remote"
 # Query the push destination in case the remote has a distinct fetch URL.
-destination=$(git remote get-url --push "$remote")
+# Only that URL is checked for the tag, so a push to several cannot be retried safely.
+mapfile -t push_urls < <(git remote get-url --push --all "$remote")
+[[ ${#push_urls[@]} -eq 1 ]] || die "remote $remote has several push URLs; choose a remote with one using --remote"
+destination=${push_urls[0]}
 git ls-remote --tags --refs "$destination" > "$work/tags" || die "Could not check tag on $remote"
 sed 's|^.*refs/tags/||' "$work/tags" > "$work/names"
 if [[ $update_only == false ]]; then git tag -l >> "$work/names"; fi
@@ -132,14 +135,26 @@ if [[ -z $remote_oid && -z $local_oid ]]; then
     fi
 fi
 
-# Read a remote-only release object without creating a local tag in update mode.
-release_ref=$ref
+# A new tag goes on the commit checked out now; the recipe is read from it too.
+release_commit=$(git rev-parse --verify 'HEAD^{commit}')
+# Fetch the remote tag into a temporary ref and check that it is still the
+# object seen earlier. With --install, then create the local tag, only if absent.
+fetch_tag() {
+    local check=refs/release-check/$$ fetched
+    git fetch --no-tags --no-write-fetch-head "$destination" "+$ref:$check"
+    fetched=$(git rev-parse --verify "$check")
+    git update-ref -d "$check"
+    [[ $fetched == "$remote_oid" ]] || die "tag '$tag' changed on $remote during the release"
+    if [[ ${1:-} == --install ]]; then git update-ref "$ref" "$remote_oid" ""; fi
+}
+
+# Pin the release to the tag object found above, so the recipe and annotation
+# come from it even if the tag moves. A new tag is pinned once created. Read a
+# remote-only release object without creating a local tag in update mode.
+release_ref=${local_oid:-${remote_oid:-$ref}}
 if [[ $update_only == true ]]; then
     release_ref=$remote_oid
-    if ! git cat-file -e "$release_ref" 2>/dev/null; then
-        git fetch --no-tags --no-write-fetch-head "$destination" "$ref"
-        git cat-file -e "$release_ref"
-    fi
+    if ! git cat-file -e "$release_ref" 2>/dev/null; then fetch_tag; fi
 fi
 
 if [[ $tag_only == false ]]; then
@@ -152,8 +167,8 @@ if [[ $tag_only == false ]]; then
     [[ $(printf '%s\n' "$old_version" "$pkgver" | sort -V | tail -1) == "$pkgver" ]] || die "AUR is already at newer version $old_version"
     files=(PKGBUILD .SRCINFO)
     if [[ -f arch/PKGBUILD ]]; then
-        if ! grep -Fxq "pkgver=$pkgver" arch/PKGBUILD || ! git diff --quiet HEAD -- arch ||
-            ! git for-each-ref --contains=HEAD --format='%(refname)' "refs/remotes/$remote" | grep . >/dev/null; then
+        if ! grep -Fxq "pkgver=$pkgver" arch/PKGBUILD || ! git diff --quiet "$release_commit" -- arch ||
+            ! git for-each-ref --contains="$release_commit" --format='%(refname)' "refs/remotes/$remote" | grep . >/dev/null; then
             if [[ $new == true ]]; then die "set arch/PKGBUILD to $pkgver, commit and push arch/ to $remote before tagging"; fi
             echo "Warning: check the OBS recipe and branch for $tag" >&2
         fi
@@ -161,12 +176,12 @@ if [[ $tag_only == false ]]; then
             obs_info=$(cd arch && makepkg --printsrcinfo)
             obs_archive=$(awk '$1=="source" && $3 ~ /\.tar\.xz$/ {print $3; exit}' <<< "$obs_info")
             if [[ -n $obs_archive ]]; then
-                git cat-file -e "HEAD:debs/$obs_archive" || die "missing committed OBS source archive debs/$obs_archive"
+                git cat-file -e "$release_commit:debs/$obs_archive" || die "missing committed OBS source archive debs/$obs_archive"
             fi
         fi
         # For a retry, use the recipe that belongs to the release, even after the branch advances.
-        archive_ref=HEAD
-        if [[ $update_only == false && -n $remote_oid && -z $local_oid ]]; then git fetch --no-tags "$destination" "$ref:$ref"; local_oid=$remote_oid; fi
+        archive_ref=$release_commit
+        if [[ $update_only == false && -n $remote_oid && -z $local_oid ]]; then fetch_tag --install; local_oid=$remote_oid; fi
         if [[ -n $local_oid || $update_only == true ]]; then archive_ref=$release_ref; fi
         if git cat-file -e "$archive_ref:arch/PKGBUILD" 2>/dev/null; then
             git archive "$archive_ref" arch | tar -x -C "$work"
@@ -188,7 +203,7 @@ if [[ $tag_only == false ]]; then
 fi
 
 if [[ $new == true ]]; then
-    if ! git for-each-ref --contains=HEAD --format='%(refname)' "refs/remotes/$remote" | grep . >/dev/null; then
+    if ! git for-each-ref --contains="$release_commit" --format='%(refname)' "refs/remotes/$remote" | grep . >/dev/null; then
         confirm "HEAD is on no known $remote branch. Continue?" || exit 0
     fi
     if [[ -n ${EDITOR:-} ]]; then
@@ -204,16 +219,31 @@ if [[ $new == true ]]; then
     grep -q '[^[:space:]]' "$work/notes" || die "empty release annotation"
     cat "$work/notes"
     confirm "Create tag $tag and push it to $remote?" || exit 0
-    git tag -a "$tag" -F "$work/notes"
+    git tag -a "$tag" -F "$work/notes" "$release_commit"
+    local_oid=$(git rev-parse --verify "$ref")
+    release_ref=$local_oid
 elif [[ $update_only == false && -z $local_oid ]]; then
-    git fetch --no-tags "$destination" "$ref:$ref"
+    fetch_tag --install
 fi
-if [[ $update_only == false && -z $remote_oid ]]; then git push "$remote" "$ref:$ref"; fi
+if [[ $update_only == false && -z $remote_oid ]]; then
+    if [[ $new == false ]]; then
+        # A tag that exists only locally, e.g. from a run whose push failed
+        target=$(git log -1 --format='%h %s' "$local_oid^{commit}")
+        shown=$(sed -E 's#^([[:alpha:]][[:alnum:]+.-]*://)[^/@]*@#\1#' <<< "$destination")
+        confirm "Push existing local tag $tag ($target) to $remote ($shown)?" || exit 0
+    fi
+    # Push the object that was confirmed to the URL that was checked, even if
+    # the tag or the remote changed meanwhile
+    git push "$destination" "$local_oid:$ref"
+fi
 [[ $tag_only == false ]] || exit 0
 if [[ $update_only == true ]]; then
     annotation="Update AUR package to $tag"
 else
-    annotation=$(git for-each-ref --format='%(contents)' "$ref")
+    annotation=
+    if [[ $(git cat-file -t "$release_ref") == tag ]]; then
+        annotation=$(git cat-file tag "$release_ref" | sed -E '1,/^$/d; /^-----BEGIN ([A-Z ]*SIGNATURE|SIGNED MESSAGE)-----$/,$d')
+    fi
     annotation=${annotation:-Update to $tag}
 fi
 url=https://github.com/$repo/archive/refs/tags/$tag.tar.gz

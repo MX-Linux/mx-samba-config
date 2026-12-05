@@ -47,6 +47,7 @@
 #include <cstring>
 #include <grp.h>
 #include <pwd.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <vector>
@@ -491,10 +492,8 @@ QString MainWindow::netbiosName()
     return QSysInfo::machineHostName().section('.', 0, 0).left(15).toUpper();
 }
 
-// Creating usershares requires the sambashare group. A session keeps the
-// groups it started with, so tell apart an account that is not a member, which
-// an administrator must add, from one added after this session started, and
-// give no advice when a lookup fails.
+// Samba uses the group owner of the configured usershare directory. A session
+// keeps the supplementary groups it started with until the next login.
 void MainWindow::checkSambashareGroup()
 {
     const auto fail = [this](const QString &text) {
@@ -503,41 +502,70 @@ void MainWindow::checkSambashareGroup()
     };
     // error is 0 when the call gives no specific reason
     const auto lookupFailed = [&fail](const QString &step, int error) {
-        fail(tr("Could not check whether your account belongs to the 'sambashare' group, which is needed to "
-                "share folders.")
+        fail(tr("Could not check membership of the group used to share folders.")
              + "\n\n" + step + (error != 0 ? ": " + QString::fromLocal8Bit(strerror(error)) : QString()));
     };
     // Quoted for a shell, as one argument
     const auto shellQuote = [](const QString &text) { return '\'' + QString(text).replace('\'', "'\\''") + '\''; };
 
-    // The reentrant lookups tell a missing entry apart from a failed lookup
+    if (run("testparm", {"-s", "--skip-logic-checks", "--parameter-name=usershare path"}) != 0) {
+        fail(tr("Could not read the configured Samba usershare path.") + "\n\n"
+             + QString::fromLocal8Bit(proc.readAllStandardError()).trimmed());
+        return;
+    }
+    const QString path = QString::fromLocal8Bit(proc.readAllStandardOutput()).trimmed();
+    if (!QDir::isAbsolutePath(path)) {
+        fail(tr("Set 'usershare path' in smb.conf to the absolute path of the usershare directory."));
+        return;
+    }
+    const QByteArray directoryPath = QFile::encodeName(path);
+    struct stat directory {};
+    if (stat(directoryPath.constData(), &directory) != 0) {
+        const int error = errno;
+        if (error == ENOENT) {
+            fail(tr("The configured usershare directory '%1' does not exist. Ask an administrator to create it "
+                    "with root ownership, the group intended for sharing, and mode 1770.").arg(path));
+        } else {
+            lookupFailed(path, error);
+        }
+        return;
+    }
+    if (!S_ISDIR(directory.st_mode)) {
+        fail(tr("The configured usershare path '%1' must be a directory.").arg(path));
+        return;
+    }
+
+    // A filesystem ACL can grant access independently of the owning group.
+    if (access(directoryPath.constData(), W_OK | X_OK) == 0) {
+        return;
+    }
+    const gid_t shareGid = directory.st_gid;
+    const int sessionCount = getgroups(0, nullptr);
+    std::vector<gid_t> sessionGroups(std::max(sessionCount, 0));
+    if (sessionCount < 0 || (sessionCount > 0 && getgroups(sessionCount, sessionGroups.data()) < 0)) {
+        lookupFailed("getgroups", errno);
+        return;
+    }
+    if (getegid() == shareGid || std::ranges::find(sessionGroups, shareGid) != sessionGroups.end()) {
+        return;
+    }
+
+    if (shareGid == 0 || !(directory.st_mode & S_IWGRP)) {
+        fail(tr("Ask an administrator to check the sharing group and group write access on '%1'.").arg(path));
+        return;
+    }
     std::vector<char> buffer(4096);
     group groupEntry {};
     group *shareGroup = nullptr;
-    int error = 0;
-    while ((error = getgrnam_r("sambashare", &groupEntry, buffer.data(), buffer.size(), &shareGroup)) == ERANGE) {
+    int error;
+    while ((error = getgrgid_r(shareGid, &groupEntry, buffer.data(), buffer.size(), &shareGroup)) == ERANGE) {
         buffer.resize(buffer.size() * 2);
     }
-    if (error != 0) {
-        lookupFailed("getgrnam_r", error);
+    if (error || !shareGroup) {
+        lookupFailed(tr("Group lookup for GID %1 on %2").arg(shareGid).arg(path), error);
         return;
     }
-    const bool groupExists = shareGroup != nullptr;
-    const gid_t shareGid = groupExists ? shareGroup->gr_gid : 0;
-
-    if (groupExists) {
-        const int sessionCount = getgroups(0, nullptr);
-        std::vector<gid_t> sessionGroups(std::max(sessionCount, 0));
-        if (sessionCount < 0 || (sessionCount > 0 && getgroups(sessionCount, sessionGroups.data()) < 0)) {
-            lookupFailed("getgroups", errno);
-            return;
-        }
-        if (getegid() == shareGid || std::ranges::find(sessionGroups, shareGid) != sessionGroups.end()) {
-            return;
-        }
-    }
-
-    // The account is needed only for the advice from here on
+    const QString groupName = QString::fromLocal8Bit(shareGroup->gr_name);
     passwd accountEntry {};
     passwd *account = nullptr;
     while ((error = getpwuid_r(getuid(), &accountEntry, buffer.data(), buffer.size(), &account)) == ERANGE) {
@@ -546,29 +574,6 @@ void MainWindow::checkSambashareGroup()
     const bool accountFound = error == 0 && account;
     const QByteArray userName = accountFound ? QByteArray(account->pw_name) : QByteArray();
     const gid_t primaryGid = accountFound ? account->pw_gid : 0;
-
-    if (!groupExists) {
-        QString usersharePath;
-        if (run("testparm", {"-s", "--parameter-name=usershare path"}) == 0) {
-            usersharePath = QString::fromLocal8Bit(proc.readAllStandardOutput()).trimmed();
-        }
-        const QString name = accountFound ? shellQuote(QString::fromLocal8Bit(userName)) : tr("<user name>");
-        QString text = tr("The 'sambashare' group, which is needed to share folders, does not exist.") + ' ';
-        if (usersharePath.isEmpty()) {
-            // Without the configured path, describe the setup instead of naming a directory
-            text += tr("An administrator must create it, make it the group of the directory set by 'usershare path' "
-                       "in /etc/samba/smb.conf (owned by root, mode 1770), and add your account to it, for example "
-                       "with:")
-                    + "\n\nsudo groupadd --system sambashare\nsudo usermod -aG sambashare -- " + name;
-        } else {
-            text += tr("An administrator must create it, set up the usershare directory, and add your account to it, "
-                       "for example with:")
-                    + "\n\nsudo groupadd --system sambashare\nsudo install -d -o root -g sambashare -m 1770 -- "
-                    + shellQuote(usersharePath) + "\nsudo usermod -aG sambashare -- " + name;
-        }
-        fail(text + "\n\n" + tr("Then log out and log back in, and start MX Samba Config again."));
-        return;
-    }
 
     if (!accountFound) {
         lookupFailed("getpwuid_r", error);
@@ -586,12 +591,12 @@ void MainWindow::checkSambashareGroup()
     accountGroups.resize(count);
 
     if (std::ranges::find(accountGroups, shareGid) != accountGroups.end()) {
-        fail(tr("Your account was added to the 'sambashare' group after this session started. "
-                "Log out and log back in, then start MX Samba Config again."));
+        fail(tr("Your account belongs to the '%1' sharing group, but this session does not. "
+                "Log out and log back in, then start MX Samba Config again.").arg(groupName));
     } else {
-        fail(tr("Your account is not a member of the 'sambashare' group, which is needed to share folders. "
-                "An administrator must add it, for example with:")
-             + "\n\nsudo usermod -aG sambashare -- " + shellQuote(QString::fromLocal8Bit(userName)) + "\n\n"
+        fail(tr("Your account needs membership in the '%1' group to share folders through %2. "
+                "An administrator can add it with the following command.").arg(groupName, path)
+             + "\n\nsudo usermod -aG " + shellQuote(groupName) + " -- " + shellQuote(QString::fromLocal8Bit(userName)) + "\n\n"
              + tr("Then log out and log back in, and start MX Samba Config again."));
     }
 }

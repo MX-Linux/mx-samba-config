@@ -28,8 +28,9 @@ testparm -s --parameter-name='usershare max shares'
 The `net` error is needed to distinguish directory access problems, invalid usershare
 files, and other Samba errors. Check the ownership and permissions of the configured
 usershare directory (normally `/var/lib/samba/usershares`) and any files named in the
-error. Membership in `sambashare` must be active in the current login session; log out
-and back in after changing group membership. Avoid deleting shares or changing
+error. Access usually comes from the group that owns the usershare directory
+(`sambashare` on MX), or from a filesystem ACL. Log out and back in after changing
+group membership. Avoid deleting shares or changing
 permissions until the error identifies the problem.
 
 Remote write access also requires the connecting Samba account to have write access

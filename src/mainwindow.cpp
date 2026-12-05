@@ -1216,15 +1216,6 @@ void MainWindow::pushAddShare_clicked()
         return;
     }
 
-    if (ui->listWidgetUsers->count() == 0
-#ifdef APPIMAGE_BUILD
-        && !administrativeImage.isEmpty()
-#endif
-    ) {
-        QMessageBox::critical(this, tr("Error"), tr("Please add a Samba user before creating a share."));
-        return;
-    }
-
     EditShare editshare(this);
     editshare.setWindowTitle(tr("Add Share"));
     buildUserList(&editshare);

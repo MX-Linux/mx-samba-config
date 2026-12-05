@@ -46,7 +46,7 @@ https://www.transifex.com/anticapitalista/signin/?next=/anticapitalista/antix-de
 
 ## AppImage
 
-Download the x86-64 AppImage from a GitHub release’s **Assets**, make it executable with `chmod +x`, and launch it as your desktop user. The host supplies Samba (including `smbd`, `net`, `testparm` and the account tools) and its configured shares. Administrative actions reopen the AppImage with the host’s elevation tool and require working FUSE. Run it from a location that the administrator can access.
+Download the x86-64 AppImage from a GitHub release’s **Assets**, make it executable with `chmod +x`, and launch it as your desktop user. The host supplies Samba (including `smbd`, `net`, `testparm` and the account tools) and its configured shares. For account and service management, have an administrator install the verified AppImage under `/opt` and launch that copy. The image and every directory on its resolved path must be owned by root and writable only by the owner. Use an administrator-controlled filesystem that permits privileged executables. User-mounted media and `nosuid` mounts are unsuitable. Administrative actions reopen that copy with the host’s elevation tool and require working FUSE.
 
 To build locally on Debian 13 (trixie), install the build dependencies and run the packaging script:
 

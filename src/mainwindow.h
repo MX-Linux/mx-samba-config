@@ -72,6 +72,9 @@ private:
     Ui::MainWindow *ui;
     QProcess proc;
     bool commandRunning = false;
+#ifdef APPIMAGE_BUILD
+    QString administrativeImage;
+#endif
     QSettings settings;
     const QString smbUnit = sambaUnit(); // systemd unit of the Samba file server
     QStringList listUsers();

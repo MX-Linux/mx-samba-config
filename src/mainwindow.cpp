@@ -52,6 +52,7 @@
 #include <vector>
 
 #include "about.h"
+#include "apppaths.h"
 #include "ui_editshare.h"
 
 MainWindow::MainWindow(QWidget *parent)
@@ -71,7 +72,23 @@ MainWindow::MainWindow(QWidget *parent)
         }
     }
     checkSambashareGroup();
-    refreshUserList();
+#ifdef APPIMAGE_BUILD
+    administrativeImage = trustedAppImage(qEnvironmentVariable("APPIMAGE"));
+    if (administrativeImage.isEmpty()) {
+        const QString message = tr("To manage Samba accounts and services, ask an administrator to install this "
+                                   "AppImage under /opt with root ownership and launch the installed copy.");
+        QMessageBox::warning(this, tr("Administrative actions unavailable"), message);
+        ui->labelUserNotFound->setWordWrap(true);
+        ui->labelUserNotFound->setText(message);
+        for (auto *button : {ui->pushAddUser, ui->pushRemoveUser, ui->pushUserPassword,
+                             ui->pushStartStopSamba, ui->pushEnableDisableSamba}) {
+            button->setEnabled(false);
+        }
+    } else
+#endif
+    {
+        refreshUserList();
+    }
     refreshShareList();
     checksamba();
     checkHomesShare();
@@ -225,6 +242,13 @@ void MainWindow::buildUserList(EditShare *editshare)
     auto *layout = editshare->ui->frameUsers->layout();
     // Offer the Samba accounts shown in the Users tab; principals that only
     // appear in an existing ACL are added when the share is loaded.
+#ifdef APPIMAGE_BUILD
+    if (administrativeImage.isEmpty()) {
+        editshare->ui->label->setText(tr("Account listing is unavailable. You can set access for Everyone "
+                                         "and edit rules already on this share."));
+        editshare->ui->label->setWordWrap(true);
+    }
+#endif
     QStringList userList {"Everyone"};
     for (int i = 0; i < ui->listWidgetUsers->count(); ++i) {
         const QString user = ui->listWidgetUsers->item(i)->text();
@@ -331,7 +355,11 @@ int MainWindow::runSambaHelper(const QStringList &args, const QByteArray &input)
     QStringList command = args;
 #ifdef APPIMAGE_BUILD
     command.prepend(args.isEmpty() ? "--list-samba-users" : "--manage-samba");
-    command.prepend(qEnvironmentVariable("APPIMAGE"));
+    const QString image = trustedAppImage(administrativeImage);
+    if (image.isEmpty() || image != administrativeImage) {
+        return -1;
+    }
+    command.prepend(image);
 #else
     command.prepend(args.isEmpty() ? "/usr/lib/mx-samba-config/mx-samba-config-list-users"
                                    : "/usr/lib/mx-samba-config/mx-samba-config-lib");
@@ -1126,7 +1154,11 @@ void MainWindow::pushAddShare_clicked()
         return;
     }
 
-    if (ui->listWidgetUsers->count() == 0) {
+    if (ui->listWidgetUsers->count() == 0
+#ifdef APPIMAGE_BUILD
+        && !administrativeImage.isEmpty()
+#endif
+    ) {
         QMessageBox::critical(this, tr("Error"), tr("Please add a Samba user before creating a share."));
         return;
     }

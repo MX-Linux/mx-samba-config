@@ -1149,15 +1149,10 @@ void MainWindow::pushEditShare_clicked()
 
     const QString localNetbiosName = netbiosName();
 
-    // Only reuse a bare-name control for an unknown qualifier when no other
-    // principal in the ACL claims that name. Keep the original principal on save.
-    QMap<QString, QStringList> principalsByName;
-    for (const QString &item : permissionList) {
-        const QString principal = item.section(':', 0, 0);
-        const QString name = principal.section('\\', -1);
-        if (!principalsByName[name].contains(principal)) {
-            principalsByName[name] << principal;
-        }
+    QMap<QString, QGroupBox *> localRows;
+    const auto rows = editshare.ui->frameUsers->findChildren<QGroupBox *>(QString(), Qt::FindDirectChildrenOnly);
+    for (auto *row : rows) {
+        localRows.insert(row->objectName().toCaseFolded(), row);
     }
 
     for (const QString &item : permissionList) {
@@ -1178,8 +1173,14 @@ void MainWindow::pushEditShare_clicked()
         }
 
         const bool knownLocal = qualifier.isEmpty() || qualifier.compare(localNetbiosName, Qt::CaseInsensitive) == 0;
-        auto *groupBox = editshare.ui->frameUsers->findChild<QGroupBox *>(user, Qt::FindDirectChildrenOnly);
-        if (!groupBox || (!knownLocal && principalsByName.value(user).size() != 1)) {
+        auto *localRow = localRows.value(user.toCaseFolded());
+        if (!knownLocal && localRow && localRow->objectName() != "Everyone"
+            && !localRow->property("originalPermission").isValid()) {
+            // A new rule on the local row must identify the local namesake.
+            localRow->setProperty("principal", localNetbiosName + '\\' + localRow->objectName());
+        }
+        auto *groupBox = knownLocal ? localRow : nullptr;
+        if (!groupBox) {
             groupBox = editshare.ui->frameUsers->findChild<QGroupBox *>(principal, Qt::FindDirectChildrenOnly);
             if (!groupBox) {
                 groupBox = editshare.addUser(principal);
@@ -1200,21 +1201,8 @@ void MainWindow::pushEditShare_clicked()
         groupBox->setProperty("principal", principal);
         groupBox->setProperty("originalPermission", permission);
         editshare.addRemoveButton(groupBox);
-        if (!knownLocal) {
-            groupBox->setTitle(principal);
-        }
         const QString controlPrefix = permission == "d" ? "*Deny*" : permission == "r" ? "*ReadOnly*" : "*FullAccess*";
         groupBox->findChild<QRadioButton *>(controlPrefix + controlName)->setChecked(true);
-    }
-
-    // Do not offer an unused bare-name rule alongside several qualified entries
-    // whose relationship to the local account cannot be established.
-    for (auto it = principalsByName.cbegin(); it != principalsByName.cend(); ++it) {
-        auto *groupBox = editshare.ui->frameUsers->findChild<QGroupBox *>(it.key(), Qt::FindDirectChildrenOnly);
-        if (groupBox && !editshare.permissionOrder.contains(it.key()) && it.value().size() > 1) {
-            groupBox->setEnabled(false);
-            groupBox->setToolTip(tr("Several existing rules refer to this name; edit them individually."));
-        }
     }
 
     addEditShares(&editshare, &original);

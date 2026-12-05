@@ -29,6 +29,8 @@
 
 #include "editshare.h"
 
+class QTreeWidgetItem;
+
 namespace Ui
 {
 class MainWindow;
@@ -47,7 +49,6 @@ public:
 public slots:
 
 private slots:
-    void addEditShares(EditShare *editshare, bool newShare);
     void pushAbout_clicked();
     void pushAddShare_clicked();
     void pushAddUser_clicked();
@@ -68,6 +69,10 @@ private:
         QString guestOk;
         bool operator==(const UserShare &) const = default;
     };
+
+    static UserShare displayedShare(const QTreeWidgetItem *item);
+    bool shareStillMatches(const UserShare &expected);
+    void addEditShares(EditShare *editshare, const UserShare *original = nullptr);
 
     Ui::MainWindow *ui;
     QProcess proc;

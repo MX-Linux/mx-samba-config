@@ -128,7 +128,36 @@ void MainWindow::setConnections()
     connectButton(ui->pushUserPassword, &MainWindow::pushUserPassword_clicked);
 }
 
-void MainWindow::addEditShares(EditShare *editshare, bool newShare)
+MainWindow::UserShare MainWindow::displayedShare(const QTreeWidgetItem *item)
+{
+    return {item->text(0), item->text(1), item->text(2), item->text(3), item->text(4)};
+}
+
+bool MainWindow::shareStillMatches(const UserShare &expected)
+{
+    QList<UserShare> shares;
+    QString error;
+    const bool complete = readUserShares(&shares, &error);
+    // An unrelated broken share can make the listing incomplete.
+    if (shares.contains(expected)) {
+        return true;
+    }
+    if (!complete) {
+        QMessageBox box(QMessageBox::Critical, tr("Error"),
+                        tr("Could not verify the current settings for share '%1'.").arg(expected.name),
+                        QMessageBox::Ok, this);
+        box.setDetailedText("net usershare info\n\n" + error);
+        box.exec();
+        return false;
+    }
+    refreshShareList();
+    QMessageBox::warning(this, tr("Share changed"),
+                         tr("Share '%1' has changed or was removed. Review the refreshed list before trying again.")
+                             .arg(expected.name));
+    return false;
+}
+
+void MainWindow::addEditShares(EditShare *editshare, const UserShare *original)
 {
     // Show the access rows at full width when the screen allows it; a row too
     // wide for the screen, such as a long domain principal, scrolls instead
@@ -143,7 +172,7 @@ void MainWindow::addEditShares(EditShare *editshare, bool newShare)
             return;
         }
         const QString name = editshare->ui->textShareName->text();
-        if (!newShare || name.isEmpty()) {
+        if (original || name.isEmpty()) {
             break;
         }
         // net usershare add replaces a share of the same name, so ask Samba
@@ -200,6 +229,9 @@ void MainWindow::addEditShares(EditShare *editshare, bool newShare)
                             permissions.join(','),
                             guestOK};
 
+    if (original && !shareStillMatches(*original)) {
+        return;
+    }
     if (run("net", args) != 0) {
         QMessageBox::critical(
             this, tr("Error"),
@@ -1026,19 +1058,22 @@ void MainWindow::pushRemoveShare_clicked()
         return;
     }
 
-    const QString share = selectedItems.first()->text(0);
-    if (share.isEmpty()) {
+    const UserShare share = displayedShare(selectedItems.first());
+    if (share.name.isEmpty()) {
         QMessageBox::warning(this, tr("Warning"), tr("Selected share is empty."));
         return;
     }
 
-    if (run("net", {"usershare", "delete", share}) != 0) {
-        QMessageBox::critical(this, tr("Error"), tr("Cannot delete share: ") + share);
+    if (!shareStillMatches(share)) {
+        return;
+    }
+    if (run("net", {"usershare", "delete", share.name}) != 0) {
+        QMessageBox::critical(this, tr("Error"), tr("Cannot delete share: ") + share.name);
         return;
     }
 
     refreshShareList();
-    QMessageBox::information(this, tr("Success"), tr("Share deleted successfully: ") + share);
+    QMessageBox::information(this, tr("Success"), tr("Share deleted successfully: ") + share.name);
 }
 
 void MainWindow::pushEditShare_clicked()
@@ -1062,16 +1097,16 @@ void MainWindow::pushEditShare_clicked()
     editshare.setWindowTitle(tr("Edit Share"));
     buildUserList(&editshare);
 
-    auto *selectedItem = selectedItems.first();
-    editshare.ui->textShareName->setText(selectedItem->text(0));
+    const UserShare original = displayedShare(selectedItems.first());
+    editshare.ui->textShareName->setText(original.name);
     editshare.ui->textShareName->setReadOnly(true);
     editshare.ui->textShareName->setToolTip(tr("Share names cannot be changed when editing an existing share."));
     editshare.ui->labelEditNote->show();
-    editshare.ui->textSharePath->setText(selectedItem->text(1));
-    editshare.ui->textComment->setText(selectedItem->text(2));
-    editshare.ui->comboGuestOK->setCurrentIndex(selectedItem->text(4) == "y" ? 0 : 1);
+    editshare.ui->textSharePath->setText(original.path);
+    editshare.ui->textComment->setText(original.comment);
+    editshare.ui->comboGuestOK->setCurrentIndex(original.guestOk == "y" ? 0 : 1);
 
-    QStringList permissionList = selectedItem->text(3).split(',', Qt::SkipEmptyParts);
+    QStringList permissionList = original.acl.split(',', Qt::SkipEmptyParts);
 
     const QString localNetbiosName = netbiosName();
 
@@ -1143,7 +1178,7 @@ void MainWindow::pushEditShare_clicked()
         }
     }
 
-    addEditShares(&editshare, false);
+    addEditShares(&editshare, &original);
 }
 
 void MainWindow::pushAddShare_clicked()
@@ -1166,5 +1201,5 @@ void MainWindow::pushAddShare_clicked()
     EditShare editshare(this);
     editshare.setWindowTitle(tr("Add Share"));
     buildUserList(&editshare);
-    addEditShares(&editshare, true);
+    addEditShares(&editshare);
 }

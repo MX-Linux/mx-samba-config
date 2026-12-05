@@ -127,16 +127,25 @@ printf '%s\n%s\n' "$pass" "$pass" | smbpasswd -as "$user"
 exit $?
 }
 
-removesambauser()
+verify_selected_account()
 {
-# Delete the account only if it is still the one that was selected, which
-# the caller identifies by its SID
-local sid
-sid=$(pdbedit -v -u "$user" 2>/dev/null | sed -n 's/^User SID:[[:space:]]*//p')
-if [[ -z $sid || $sid != "$expected_sid" ]]; then
-    echo "Samba user $user is no longer the account that was selected" >&2
+# Exit 4 tells the GUI to refresh a stale selection.
+local account sid
+if ! account=$(pdbedit -v -u "$user" 2>&1); then
+    printf '%s\n' "$account" >&2
+    if [[ $account == 'Username not found!' ]]; then exit 4; fi
     exit 1
 fi
+sid=$(sed -n 's/^User SID:[[:space:]]*//p' <<<"$account")
+if [[ $sid != S-1-* || $sid != "$expected_sid" ]]; then
+    echo "Samba user $user is no longer the account that was selected" >&2
+    exit 4
+fi
+}
+
+removesambauser()
+{
+verify_selected_account
 pdbedit --delete "$user"
 exit $?
 }
@@ -144,6 +153,7 @@ exit $?
 changesambapasswd()
 {
 read_password
+verify_selected_account
 printf '%s\n%s\n' "$pass" "$pass" | smbpasswd -s "$user"
 exit $?
 }
@@ -251,11 +261,12 @@ case $1 in
                       expected_sid="$3"
                       removesambauser
                    ;;
-    changesambapasswd)  if [ $# -ne 2 ]; then
-                            echo "Usage: $0 changesambapasswd USER (password on standard input)" >&2
+    changesambapasswd)  if [ $# -ne 3 ]; then
+                            echo "Usage: $0 changesambapasswd USER SID (password on standard input)" >&2
                             exit 2
                         fi
                         user="$2"
+                        expected_sid="$3"
                         changesambapasswd
                    ;;
 esac

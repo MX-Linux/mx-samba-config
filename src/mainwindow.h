@@ -82,7 +82,7 @@ private:
 #endif
     QSettings settings;
     const QString smbUnit = sambaUnit(); // systemd unit of the Samba file server
-    QStringList listUsers();
+    void selectedAccountChanged(const QString &user);
     bool readSambaUsers(QMap<QString, QString> *users);
     int runSambaHelper(const QStringList &args = {}, const QByteArray &input = {});
     int run(const QString &, const QStringList &, const QByteArray &input = {});

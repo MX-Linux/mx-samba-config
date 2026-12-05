@@ -259,14 +259,12 @@ bool MainWindow::readSambaUsers(QMap<QString, QString> *users)
     return true;
 }
 
-QStringList MainWindow::listUsers()
+void MainWindow::selectedAccountChanged(const QString &user)
 {
-    QMap<QString, QString> users;
-    if (!readSambaUsers(&users)) {
-        QMessageBox::critical(this, tr("Error"), tr("Error listing users"));
-        return {};
-    }
-    return users.keys();
+    refreshUserList();
+    QMessageBox::warning(this, tr("Account changed"),
+                         tr("The selected Samba account for '%1' has changed or was removed. "
+                            "Review the refreshed list before trying again.").arg(user));
 }
 
 void MainWindow::buildUserList(EditShare *editshare)
@@ -374,11 +372,17 @@ void MainWindow::refreshUserList()
     ui->listWidgetUsers->clear();
     ui->labelUserNotFound->hide();
 
-    const QStringList &users = listUsers();
+    QMap<QString, QString> users;
+    if (!readSambaUsers(&users)) {
+        QMessageBox::critical(this, tr("Error"), tr("Error listing users"));
+    }
     if (users.isEmpty()) {
         ui->labelUserNotFound->show();
     } else {
-        ui->listWidgetUsers->addItems(users);
+        for (auto it = users.cbegin(); it != users.cend(); ++it) {
+            auto *item = new QListWidgetItem(it.key(), ui->listWidgetUsers);
+            item->setData(Qt::UserRole, it.value());
+        }
     }
 }
 
@@ -764,10 +768,15 @@ void MainWindow::pushRemoveUser_clicked()
     // Identify the account now so the helper removes it only if it is still
     // the same one when the removal runs
     QMap<QString, QString> sambaUsers;
-    const QString expectedSid = readSambaUsers(&sambaUsers) ? sambaUsers.value(user) : QString();
-    if (!expectedSid.startsWith("S-1-")) {
+    const QString expectedSid = selectedItems.first()->data(Qt::UserRole).toString();
+    if (!expectedSid.startsWith("S-1-") || !readSambaUsers(&sambaUsers)) {
         QMessageBox::critical(this, tr("Error"), tr("Could not read the Samba account for %1.").arg(user));
         refreshUserList();
+        return;
+    }
+
+    if (sambaUsers.value(user) != expectedSid) {
+        selectedAccountChanged(user);
         return;
     }
 
@@ -863,7 +872,12 @@ void MainWindow::pushRemoveUser_clicked()
         updateShares = choice == Choice::Update;
     }
 
-    if (runSambaHelper({"removesambauser", user, expectedSid}) != 0) {
+    const int result = runSambaHelper({"removesambauser", user, expectedSid});
+    if (result == 4) {
+        selectedAccountChanged(user);
+        return;
+    }
+    if (result != 0) {
         const QString details = QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
         QMessageBox::critical(this, tr("Error"),
                               tr("Cannot delete user: ") + user + (details.isEmpty() ? QString() : "\n\n" + details));
@@ -1008,6 +1022,7 @@ void MainWindow::pushUserPassword_clicked()
     }
 
     const QString currentUser = selectedItems.first()->text();
+    const QString expectedSid = selectedItems.first()->data(Qt::UserRole).toString();
     QDialog dialog(this);
     QFormLayout form(&dialog);
     form.addRow(new QLabel(tr("Change the password for '%1'").arg(currentUser)));
@@ -1039,10 +1054,15 @@ void MainWindow::pushUserPassword_clicked()
             return;
         }
 
-        QStringList args {"changesambapasswd", currentUser};
+        QStringList args {"changesambapasswd", currentUser, expectedSid};
         QByteArray passwordInput = passwordText.toUtf8();
         passwordInput.append('\n');
-        if (runSambaHelper(args, passwordInput) != 0) {
+        const int result = runSambaHelper(args, passwordInput);
+        if (result == 4) {
+            selectedAccountChanged(currentUser);
+            return;
+        }
+        if (result != 0) {
             QMessageBox::critical(this, tr("Error"), tr("Could not change password."));
             return;
         }

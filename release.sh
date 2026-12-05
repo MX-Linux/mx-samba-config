@@ -249,6 +249,13 @@ fi
 url=https://github.com/$repo/archive/refs/tags/$tag.tar.gz
 curl -fLsS --retry 4 --retry-all-errors --retry-delay 5 -o "$work/archive" "$url"
 [[ -s $work/archive ]] || die "empty tag archive"
+expected_commit=$(git rev-parse --verify "$release_ref^{commit}")
+# GitHub embeds the commit ID in the tar header. Drain the stream after
+# reading the header so gzip also checks the integrity of the whole download.
+archive_commit=$(gzip -dc -- "$work/archive" | { git get-tar-commit-id && cat >/dev/null; }) ||
+    die "could not read the commit from the GitHub tag archive"
+[[ $archive_commit == "$expected_commit" ]] ||
+    die "GitHub archive for $repo tag $tag is from $archive_commit; expected $expected_commit"
 if git cat-file -e "$release_ref:CMakeLists.txt" 2>/dev/null; then
     tar -tzf "$work/archive" -- "${repo##*/}-$pkgver/CMakeLists.txt" >/dev/null || die "tag archive has an unexpected source directory"
 fi

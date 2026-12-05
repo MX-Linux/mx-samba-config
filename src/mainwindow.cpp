@@ -61,6 +61,7 @@ MainWindow::MainWindow(QWidget *parent)
       ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    emptyUserListText = ui->labelUserNotFound->text();
     setWindowFlags(Qt::Window); // Enable close, minimize, and maximize buttons
     setConnections();
 
@@ -79,6 +80,7 @@ MainWindow::MainWindow(QWidget *parent)
         const QString message = tr("To manage Samba accounts and services, ask an administrator to install this "
                                    "AppImage under /opt with root ownership and launch the installed copy.");
         QMessageBox::warning(this, tr("Administrative actions unavailable"), message);
+        ui->listWidgetUsers->setEnabled(false);
         ui->labelUserNotFound->setWordWrap(true);
         ui->labelUserNotFound->setText(message);
         for (auto *button : {ui->pushAddUser, ui->pushRemoveUser, ui->pushUserPassword,
@@ -273,19 +275,18 @@ void MainWindow::buildUserList(EditShare *editshare)
     auto *layout = editshare->ui->frameUsers->layout();
     // Offer the Samba accounts shown in the Users tab; principals that only
     // appear in an existing ACL are added when the share is loaded.
-#ifdef APPIMAGE_BUILD
-    if (administrativeImage.isEmpty()) {
-        editshare->ui->label->setText(tr("Account listing is unavailable. You can set access for Everyone "
-                                         "and edit rules already on this share."));
-        editshare->ui->label->setWordWrap(true);
-    }
-#endif
     QStringList userList {"Everyone"};
-    for (int i = 0; i < ui->listWidgetUsers->count(); ++i) {
-        const QString user = ui->listWidgetUsers->item(i)->text();
-        if (!user.isEmpty() && !userList.contains(user)) {
-            userList << user;
+    if (ui->listWidgetUsers->isEnabled()) {
+        for (int i = 0; i < ui->listWidgetUsers->count(); ++i) {
+            const QString user = ui->listWidgetUsers->item(i)->text();
+            if (!user.isEmpty() && !userList.contains(user)) {
+                userList << user;
+            }
         }
+    } else {
+        editshare->ui->label->setText(tr("Account listing is unavailable. Access can still be set for Everyone "
+                                         "and for accounts in existing share rules."));
+        editshare->ui->label->setWordWrap(true);
     }
 
     for (const QString &user : userList) {
@@ -370,20 +371,25 @@ void MainWindow::refreshShareList()
 
 void MainWindow::refreshUserList()
 {
-    ui->listWidgetUsers->clear();
-    ui->labelUserNotFound->hide();
-
     QMap<QString, QString> users;
-    if (!readSambaUsers(&users)) {
-        QMessageBox::critical(this, tr("Error"), tr("Error listing users"));
-    }
-    if (users.isEmpty()) {
+    const bool available = readSambaUsers(&users);
+    ui->listWidgetUsers->setEnabled(available);
+    ui->pushRemoveUser->setEnabled(available);
+    ui->pushUserPassword->setEnabled(available);
+    if (!available) {
+        ui->labelUserNotFound->setWordWrap(true);
+        ui->labelUserNotFound->setText(ui->listWidgetUsers->count() == 0
+            ? tr("The Samba account list is unavailable.")
+            : tr("Could not refresh Samba accounts. The previous list is shown."));
         ui->labelUserNotFound->show();
-    } else {
-        for (auto it = users.cbegin(); it != users.cend(); ++it) {
-            auto *item = new QListWidgetItem(it.key(), ui->listWidgetUsers);
-            item->setData(Qt::UserRole, it.value());
-        }
+        return;
+    }
+    ui->listWidgetUsers->clear();
+    ui->labelUserNotFound->setText(emptyUserListText);
+    ui->labelUserNotFound->setVisible(users.isEmpty());
+    for (auto it = users.cbegin(); it != users.cend(); ++it) {
+        auto *item = new QListWidgetItem(it.key(), ui->listWidgetUsers);
+        item->setData(Qt::UserRole, it.value());
     }
 }
 

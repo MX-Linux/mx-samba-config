@@ -75,6 +75,7 @@ private:
     void addEditShares(EditShare *editshare, const UserShare *original = nullptr);
 
     Ui::MainWindow *ui;
+    QString emptyUserListText;
     QProcess proc;
     bool commandRunning = false;
 #ifdef APPIMAGE_BUILD

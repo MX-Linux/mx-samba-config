@@ -934,6 +934,23 @@ void MainWindow::pushRemoveUser_clicked()
     refreshUserList();
 }
 
+bool MainWindow::validatePassword(const QString &password, const QString &confirmation)
+{
+    if (password.isEmpty() || confirmation.isEmpty()) {
+        QMessageBox::critical(this, tr("Error"), tr("Password fields cannot be empty."));
+        return false;
+    }
+    if (password != confirmation) {
+        QMessageBox::critical(this, tr("Error"), tr("Passwords don't match, please enter again."));
+        return false;
+    }
+    if (password.contains(u'\n') || password.contains(u'\r') || password.contains(QChar::Null)) {
+        QMessageBox::critical(this, tr("Error"), tr("Passwords cannot contain line breaks or null characters."));
+        return false;
+    }
+    return true;
+}
+
 void MainWindow::pushAddUser_clicked()
 {
     QDialog dialog(this);
@@ -975,12 +992,7 @@ void MainWindow::pushAddUser_clicked()
                                      "make sure you enter a valid username."));
             return;
         }
-        if (passText.isEmpty() || passText2.isEmpty()) {
-            QMessageBox::critical(this, tr("Error"), tr("Password fields cannot be empty."));
-            return;
-        }
-        if (passText != passText2) {
-            QMessageBox::critical(this, tr("Error"), tr("Passwords don't match, please enter again."));
+        if (!validatePassword(passText, passText2)) {
             return;
         }
         // Adding an existing account would reset its password. The helper
@@ -1044,13 +1056,7 @@ void MainWindow::pushUserPassword_clicked()
         const QString passwordText = password->text();
         const QString passwordConfirmText = passwordConfirm->text();
 
-        if (passwordText.isEmpty() || passwordConfirmText.isEmpty()) {
-            QMessageBox::critical(this, tr("Error"), tr("Password fields cannot be empty."));
-            return;
-        }
-
-        if (passwordText != passwordConfirmText) {
-            QMessageBox::critical(this, tr("Error"), tr("Passwords don't match, please enter again."));
+        if (!validatePassword(passwordText, passwordConfirmText)) {
             return;
         }
 

@@ -86,9 +86,17 @@ exit "$failed"
 # other users can read in the process list
 read_password()
 {
-# read fails on a last line without a newline but still sets pass
-IFS= read -r pass || true
-pass="${pass%$'\r'}"
+# Consume the whole payload. A successful NUL-delimited read means the
+# input contained a NUL; EOF leaves the bytes read in pass.
+if IFS= read -r -d '' pass; then
+    echo "Passwords cannot contain null characters" >&2
+    exit 1
+fi
+pass="${pass%$'\n'}"
+if [[ $pass == *$'\n'* || $pass == *$'\r'* ]]; then
+    echo "Passwords cannot contain line breaks" >&2
+    exit 1
+fi
 if [ -z "$pass" ]; then
     echo "No password was given on standard input" >&2
     exit 1

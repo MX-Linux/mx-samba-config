@@ -54,10 +54,18 @@ if [ -x /usr/sbin/update-rc.d ]; then
     try update-rc.d "$nmb" enable
 fi
 if [ -x /usr/bin/systemctl ]; then
-    try systemctl unmask "$smb"
-    try systemctl unmask "$nmb"
-    try systemctl enable "$smb"
-    try systemctl enable "$nmb"
+    local unit state
+    for unit in "$smb" "$nmb"; do
+        try systemctl unmask "$unit"
+        read_unit_state "$unit"
+        if [ "$state" = masked-runtime ]; then
+            # Enable for the next boot without lifting this boot's mask.
+            try env SYSTEMD_UNIT_PATH=/etc/systemd/system:/usr/local/lib/systemd/system:/usr/lib/systemd/system:/lib/systemd/system \
+                systemctl --root=/ enable "$unit"
+        else
+            try systemctl enable "$unit"
+        fi
+    done
 fi
 exit "$failed"
 }

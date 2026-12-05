@@ -646,9 +646,17 @@ void MainWindow::checksamba()
         isEnabled.setProcessEnvironment(env);
         isEnabled.start("systemctl", {"is-enabled", smbUnit});
         isEnabled.waitForFinished();
-        if (QString::fromLocal8Bit(isEnabled.readAllStandardOutput()).trimmed() == "enabled") {
-            enabled = true;
+        QByteArray state = isEnabled.readAllStandardOutput().trimmed();
+        if (state == "masked-runtime") {
+            // Read the persistent settings hidden by this boot's mask.
+            env.insert("SYSTEMD_UNIT_PATH", "/etc/systemd/system:/usr/local/lib/systemd/system:"
+                                            "/usr/lib/systemd/system:/lib/systemd/system");
+            isEnabled.setProcessEnvironment(env);
+            isEnabled.start("systemctl", {"--root=/", "is-enabled", smbUnit});
+            isEnabled.waitForFinished();
+            state = isEnabled.readAllStandardOutput().trimmed();
         }
+        enabled = state == "enabled";
     } else {
         // Disabled services keep K links, so look for an S link in the
         // multi-user runlevels

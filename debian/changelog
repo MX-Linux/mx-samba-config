@@ -1,3 +1,30 @@
+mx-samba-config (26.12) mx; urgency=medium
+
+  * The AppImage manages Samba accounts and services only when an
+    administrator has installed it in a protected location such as /opt;
+    otherwise those buttons are disabled with an explanation
+  * Editing or removing a share that was changed elsewhere in the meantime
+    refreshes the list and asks you to review it instead of overwriting it
+  * Removing a Samba user or changing a password stops and refreshes the
+    list if that account was deleted and recreated in the meantime
+  * Passwords containing line breaks are rejected instead of being saved
+    shorter than what you typed
+  * Saving a share warns that accounts marked Read Only can still write
+    when Everyone has Full Access
+  * Access to sharing is checked against the group that actually owns the
+    configured share folder, so working setups using another group are no
+    longer refused
+  * Enabling automatic Samba startup now works when Samba is temporarily
+    blocked for the current boot, without lifting that block
+  * Domain and local accounts with the same name now get separate rows in
+    the share permissions
+  * Shares can be added before any Samba user exists, for example a guest
+    share open to Everyone
+  * If the Samba account list cannot be read, the Users tab says so and
+    keeps the previous list instead of reporting that no users exist
+
+ -- Adrian <adrian@mxlinux.org>  Sat, 05 Dec 2026 00:27:07 -0500
+
 mx-samba-config (26.11.1) mx; urgency=medium
 
   * On a new share, denying access to one user takes effect even when

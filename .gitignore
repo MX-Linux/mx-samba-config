@@ -30,6 +30,8 @@ ui_*.h
 *.qmlc
 *.jsc
 Makefile*
+!/translations-desktop-file/Makefile
+/translations-desktop-file/build/
 *build-*
 *.qm
 *.prl

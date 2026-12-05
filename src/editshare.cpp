@@ -152,10 +152,33 @@ void EditShare::pushChooseDirectory_clicked()
 
 void EditShare::accept()
 {
-    if (permissions().isEmpty()) {
+    const QStringList rules = permissions();
+    if (rules.isEmpty()) {
         QMessageBox::warning(this, tr("Warning"), tr("Select access for at least one user before continuing."));
         return;
     }
 
+    bool everyoneCanWrite = false;
+    bool hasReadOnlyRule = false;
+    for (const QString &rule : rules) {
+        const QString principal = rule.section(':', 0, 0);
+        const bool everyone = principal.compare("Everyone", Qt::CaseInsensitive) == 0 || principal == "S-1-1-0";
+        if (everyone && rule.endsWith(":f")) {
+            everyoneCanWrite = true;
+        } else if (!everyone && rule.endsWith(":r")) {
+            hasReadOnlyRule = true;
+        }
+    }
+    if (everyoneCanWrite && hasReadOnlyRule) {
+        const auto choice = QMessageBox::warning(
+            this, tr("Review share permissions"),
+            tr("Everyone has Full Access. Accounts marked Read Only can also write if the folder permissions allow it. "
+               "To limit who can write, give Everyone Read Only and grant Full Access to the intended writers. "
+               "Save these permissions?"),
+            QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (choice != QMessageBox::Save) {
+            return;
+        }
+    }
     QDialog::accept();
 }

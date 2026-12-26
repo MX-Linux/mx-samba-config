@@ -210,3 +210,14 @@ set_target_properties(mx-samba-config PROPERTIES
 install(TARGETS mx-samba-config
     RUNTIME DESTINATION bin
 )
+
+option(BUILD_TESTS "Build tests" OFF)
+if(BUILD_TESTS)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(test-editshare tests/test_editshare.cpp src/editshare.cpp src/editshare.ui)
+    target_include_directories(test-editshare PRIVATE src)
+    target_link_libraries(test-editshare PRIVATE Qt6::Widgets Qt6::Test)
+    add_test(NAME editshare COMMAND test-editshare)
+    set_tests_properties(editshare PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 10)
+endif()

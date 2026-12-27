@@ -113,8 +113,12 @@ void displayAboutMsgBox(QWidget *parent, const QString &title, const QString &me
         proc.start(
             QStringLiteral("zcat"),
             {sharePath(QStringLiteral("doc/")) + QFileInfo(QCoreApplication::applicationFilePath()).fileName() + "/changelog.gz"});
-        proc.waitForFinished();
-        text->setText(QString::fromLatin1(proc.readAllStandardOutput()));
+        if (proc.waitForStarted(3000) && proc.waitForFinished(30000)
+            && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
+            text->setText(QString::fromLatin1(proc.readAllStandardOutput()));
+        } else {
+            text->setPlainText(QObject::tr("Could not load changelog."));
+        }
 
         auto *btnClose = new QPushButton(QObject::tr("&Close"), &changelog);
         btnClose->setIcon(QIcon::fromTheme(QStringLiteral("window-close")));
